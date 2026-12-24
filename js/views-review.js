@@ -10,7 +10,7 @@
   };
   MSO.views.review = { render(page) {
     const role = MSO.role(), me = MSO.session().personId;
-    let subs = store.list('submissions').filter(s => role !== 'designer' || s.personId === me || (E.project(s.projectId)?.designerIds || []).includes(me));
+    let subs = store.list('submissions').filter(s => !MSO.isExternal(role) || s.personId === me || (E.project(s.projectId)?.designerIds || []).includes(me));
     page.append(MSO.pageHead(t('nav_review'), 'Every version, every comment, in one place. Client feedback stays separate from internal notes.', [role !== 'accountant' ? h('button', { class: 'btn primary sm', html: icon('upload', 'sm') + ' ' + esc(t('submit_review')), onclick: () => MSO.newSubmission() }) : null]));
     const counts = {}; subs.forEach(s => counts[s.status] = (counts[s.status] || 0) + 1);
     page.append(h('div', { class: 'row wrap between' }, U.chips([{ v: 'all', l: 'All (' + subs.length + ')' }, ...Object.entries(STATUS).map(([k, [l]]) => ({ v: k, l: l + (counts[k] ? ' (' + counts[k] + ')' : '') })), { v: 'final', l: 'Final assets' }], filter, v => { filter = v; MSO.rerender(); }), h('input', { class: 'input', style: { width: '220px', height: '32px' }, placeholder: 'Search title, project, brand…', value: q, oninput: e => { q = e.target.value; clearTimeout(page._t); page._t = setTimeout(() => MSO.rerender(), 250); } })));
@@ -23,7 +23,7 @@
 
   MSO.newSubmission = async function (preset = {}) {
     const me = MSO.session().personId; const role = MSO.role();
-    const mine = E.projectsComputed().filter(p => E.isOpen(p) && (role !== 'designer' || p.designerIds.includes(me)));
+    const mine = E.projectsComputed().filter(p => E.isOpen(p) && (!MSO.isExternal(role) || p.designerIds.includes(me)));
     const v = await MSO.prompt(t('submit_review'), [
       { k: 'projectId', label: 'Project', type: 'select', required: true, options: mine.map(p => ({ v: p.id, l: p.code + ' · ' + p.name })), full: true },
       { k: 'title', label: 'Title', required: true, full: true, placeholder: 'e.g. Launch KV — route A' },
@@ -71,7 +71,7 @@
       // decisions
       const dec = h('div', { class: 'row wrap' });
       if (canDecide) { if (s.status === 'internal_review') dec.append(h('button', { class: 'btn primary sm', text: 'Send to client', onclick: () => setStatus('client_review') })); if (s.status !== 'approved') dec.append(h('button', { class: 'btn sm good', html: icon('check', 'sm') + ' ' + esc(t('approve')), onclick: () => setStatus('approved') })); if (!['revisions', 'rejected'].includes(s.status)) dec.append(h('button', { class: 'btn sm', text: t('request_changes'), onclick: async () => { const v = await MSO.prompt(t('request_changes'), [{ k: 'note', label: 'What needs to change?', type: 'textarea', full: true, required: true }]); if (v) setStatus('revisions', v.note); } }), h('button', { class: 'btn sm ghost danger', text: t('reject'), onclick: async () => { if (await MSO.confirm('Reject this version?', { danger: true, ok: t('reject') })) setStatus('rejected'); } })); if (s.status === 'approved') dec.append(h('button', { class: 'btn sm ' + (s.final ? '' : 'lime'), html: icon('star', 'sm') + ' ' + (s.final ? 'Unmark final' : 'Mark as final asset'), onclick: () => store.upsert('submissions', { id, final: !s.final }) })); }
-      if (role === 'designer' && s.personId === me && ['revisions', 'rejected'].includes(s.status)) dec.append(h('button', { class: 'btn primary sm', text: 'Upload revised version', onclick: () => { close(); MSO.newSubmission({ projectId: s.projectId, title: s.title, kind: s.kind }); } }));
+      if (MSO.isExternal(role) && s.personId === me && ['revisions', 'rejected'].includes(s.status)) dec.append(h('button', { class: 'btn primary sm', text: 'Upload revised version', onclick: () => { close(); MSO.newSubmission({ projectId: s.projectId, title: s.title, kind: s.kind }); } }));
       if (canDecide || s.personId === me) dec.append(h('button', { class: 'btn sm ghost danger', html: icon('trash', 'sm'), title: t('delete'), onclick: async () => { if (await MSO.confirm('Delete this version?', { danger: true, ok: t('delete') })) store.remove('submissions', id); } }));
       side.append(dec);
       // comments

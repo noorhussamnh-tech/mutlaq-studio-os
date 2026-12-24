@@ -4,7 +4,8 @@
    Roles: ceo | pm | accountant | designer. Designers never receive finance records. */
 
 const COLLECTIONS = ['people', 'brands', 'projects', 'timeEntries', 'submissions', 'invoices', 'expenses', 'transactions', 'activity', 'extensionRequests'];
-const ROLES = ['ceo', 'pm', 'accountant', 'designer'];
+const ROLES = ['ceo', 'pm', 'accountant', 'designer', 'freelancer'];
+const EXTERNAL = r => r === 'designer' || r === 'freelancer';
 const SESSION_DAYS = 30;
 const DESIGNER_PROJECT_FIELDS = ['progress', 'deliverables', 'blockers'];
 // Title catalogue: what a person can pick at sign-up, and the role each title maps to. Access is granted by role, never by the label alone.
@@ -12,10 +13,11 @@ const TEAMS = {
   'Leadership': { role: 'ceo', titles: ['CEO / Studio Director', 'Managing Partner'] },
   'Client services': { role: 'pm', titles: ['Project Manager', 'Account Manager', 'Producer'] },
   'Finance': { role: 'accountant', titles: ['Accountant', 'Finance Manager'] },
-  'Creative': { role: 'designer', titles: ['Graphic Designer', 'Senior Designer', 'Art Director', 'Motion Designer', 'Copywriter', 'Illustrator'] }
+  'Creative': { role: 'designer', titles: ['Graphic Designer', 'Senior Designer', 'Art Director', 'Motion Designer', 'Copywriter', 'Illustrator'] },
+  'Freelance': { role: 'freelancer', titles: ['Freelance Designer', 'Freelance Motion Designer', 'Freelance Copywriter', 'Freelance Illustrator', 'Freelance Photographer'] }
 };
 const roleForTitle = (team, title) => { const tm = TEAMS[team]; return tm && tm.titles.includes(title) ? tm.role : null; };
-const DEFAULT_RATE = { ceo: 420, pm: 260, accountant: 210, designer: 190 };
+const DEFAULT_RATE = { ceo: 420, pm: 260, accountant: 210, designer: 190, freelancer: 220 };
 const COLORS = ['#345CFF', '#E6009D', '#5F8A00', '#B45309', '#0E7490', '#7C3AED', '#BE123C'];
 
 export default {
@@ -72,9 +74,9 @@ function canRead(c, doc, u, onProject) {
   const r = u.role;
   switch (c) {
     case 'people': case 'brands': case 'activity': return true;
-    case 'projects': return r !== 'designer' || (doc.designerIds || []).includes(u.personId);
-    case 'timeEntries': return r !== 'designer' || doc.personId === u.personId;
-    case 'submissions': case 'extensionRequests': return r === 'ceo' || r === 'pm' || (r === 'designer' && onProject(doc.projectId));
+    case 'projects': return !EXTERNAL(r) || (doc.designerIds || []).includes(u.personId);
+    case 'timeEntries': return !EXTERNAL(r) || doc.personId === u.personId;
+    case 'submissions': case 'extensionRequests': return r === 'ceo' || r === 'pm' || (EXTERNAL(r) && onProject(doc.projectId));
     case 'invoices': case 'transactions': return r === 'ceo' || r === 'accountant';
     case 'expenses': return r === 'ceo' || r === 'accountant' || (r === 'pm' && !!doc.projectId);
     default: return false;
@@ -84,18 +86,18 @@ function canWrite(c, doc, u, onProject, existing) {
   const r = u.role;
   switch (c) {
     case 'people': case 'brands': return r === 'ceo' || r === 'pm';
-    case 'projects': return r === 'ceo' || r === 'pm' || (r === 'designer' && !!existing && (existing.designerIds || []).includes(u.personId));
-    case 'timeEntries': return r === 'ceo' || r === 'pm' || (r === 'designer' && doc.personId === u.personId && (!existing || existing.personId === u.personId));
-    case 'submissions': case 'extensionRequests': return r === 'ceo' || r === 'pm' || (r === 'designer' && onProject(doc.projectId));
+    case 'projects': return r === 'ceo' || r === 'pm' || (EXTERNAL(r) && !!existing && (existing.designerIds || []).includes(u.personId));
+    case 'timeEntries': return r === 'ceo' || r === 'pm' || (EXTERNAL(r) && doc.personId === u.personId && (!existing || existing.personId === u.personId));
+    case 'submissions': case 'extensionRequests': return r === 'ceo' || r === 'pm' || (EXTERNAL(r) && onProject(doc.projectId));
     case 'activity': return true;
     case 'invoices': case 'transactions': return r === 'ceo' || r === 'accountant';
     case 'expenses': return r === 'ceo' || r === 'accountant' || r === 'pm';
     default: return false;
   }
 }
-function canDelete(c, doc, u, onProject) { if (u.role === 'designer' && c === 'projects') return false; return canWrite(c, doc, u, onProject, doc); }
+function canDelete(c, doc, u, onProject) { if (EXTERNAL(u.role) && c === 'projects') return false; return canWrite(c, doc, u, onProject, doc); }
 async function projectChecker(env, u) {
-  if (u.role !== 'designer') return () => true;
+  if (!EXTERNAL(u.role)) return () => true;
   const rows = await env.DB.prepare("select id from docs where collection = 'projects' and exists (select 1 from json_each(json_extract(data, '$.designerIds')) where value = ?)").bind(u.personId).all();
   const mine = new Set((rows.results || []).map(r => r.id)); return pid => mine.has(pid);
 }
@@ -156,16 +158,16 @@ async function api(request, env, url) {
   if (path === '/members/pending' && method === 'GET') {
     requireRole(user, ['ceo', 'pm']); const rows = await env.DB.prepare(`select ${MEMBER_COLS} from users where status = 'pending' order by created_at`).all();
     const people = (await env.DB.prepare("select id, data from docs where collection = 'people'").all()).results.map(parse);
-    const list = (rows.results || []).map(memberRow).filter(m => user.role === 'ceo' || m.requestedRole === 'designer').map(m => { const match = people.find(p => (p.email || '').toLowerCase() === m.email.toLowerCase()); return Object.assign(m, { suggestedPersonId: match ? match.id : null, suggestedPersonName: match ? match.name : null }); });
+    const list = (rows.results || []).map(memberRow).filter(m => user.role === 'ceo' || EXTERNAL(m.requestedRole)).map(m => { const match = people.find(p => (p.email || '').toLowerCase() === m.email.toLowerCase()); return Object.assign(m, { suggestedPersonId: match ? match.id : null, suggestedPersonName: match ? match.name : null }); });
     return json({ pending: list });
   }
   let am = path.match(/^\/members\/([A-Za-z0-9_-]+)\/(approve|decline)$/);
   if (am && method === 'POST') {
     const target = await env.DB.prepare(`select ${MEMBER_COLS} from users where id = ?`).bind(am[1]).first(); if (!target) throw fail('Member not found.', 404);
     const b = await readBody(request); const t = memberRow(target);
-    if (am[2] === 'decline') { requireRole(user, ['ceo', 'pm']); if (user.role === 'pm' && t.requestedRole !== 'designer') throw fail('Only the director can decide on this request.', 403); await env.DB.prepare("update users set status = 'declined', role = null, decline_reason = ?, approved_by = ?, approved_at = ? where id = ?").bind(String(b.reason || ''), user.id, now(), t.id).run(); await logActivity(env, user, `Declined access request from ${t.displayName || t.email}`); return json({ ok: true }); }
+    if (am[2] === 'decline') { requireRole(user, ['ceo', 'pm']); if (user.role === 'pm' && !EXTERNAL(t.requestedRole)) throw fail('Only the director can decide on this request.', 403); await env.DB.prepare("update users set status = 'declined', role = null, decline_reason = ?, approved_by = ?, approved_at = ? where id = ?").bind(String(b.reason || ''), user.id, now(), t.id).run(); await logActivity(env, user, `Declined access request from ${t.displayName || t.email}`); return json({ ok: true }); }
     const role = ROLES.includes(b.role) ? b.role : t.requestedRole; if (!role) throw fail('Choose a role.');
-    requireRole(user, ['ceo', 'pm']); if (user.role === 'pm' && role !== 'designer') throw fail('Only the director can grant this role.', 403);
+    requireRole(user, ['ceo', 'pm']); if (user.role === 'pm' && !EXTERNAL(role)) throw fail('Only the director can grant this role.', 403);
     let personId = b.personId || null;
     if (!personId) { // link by email, else create the team record from the request
       const people = (await env.DB.prepare("select id, data from docs where collection = 'people'").all()).results.map(parse);
@@ -194,6 +196,13 @@ async function api(request, env, url) {
     const out = {}; const s = await env.DB.prepare("select data from settings where id = 'studio'").first(); out.settings = s ? JSON.parse(s.data) : null;
     const rows = await env.DB.prepare('select collection, id, data from docs').all(); for (const c of COLLECTIONS) out[c] = [];
     for (const r of rows.results || []) { if (!COLLECTIONS.includes(r.collection)) continue; const doc = parse(r); if (canRead(r.collection, doc, user, onProject)) out[r.collection].push(doc); }
+    if (EXTERNAL(user.role)) { // strip money and private fields the UI never shows these roles anyway
+      out.people = out.people.map(p => { const { costRate, leave, ...rest } = p; return user.role === 'freelancer' ? { id: p.id, name: p.name, nameAr: p.nameAr, role: p.role, title: p.title, color: p.color } : rest; });
+      const brandIds = new Set(out.projects.map(p => p.brandId));
+      out.brands = out.brands.filter(b => user.role === 'designer' || brandIds.has(b.id)).map(b => { const { retainerValue, contacts, contractStart, contractEnd, renewalDate, notes, ...rest } = b; return user.role === 'freelancer' ? { id: b.id, name: b.name, nameAr: b.nameAr, brandColor: b.brandColor, markets: b.markets, guidelinesUrl: b.guidelinesUrl, driveUrl: b.driveUrl } : rest; });
+      out.projects = out.projects.map(p => { const { budget, contractedRevenue, ...rest } = p; return rest; });
+      if (out.settings) { const { bankAccounts, allowedSenders, costRates, ...rest } = out.settings; out.settings = rest; }
+    }
     return json(out);
   }
   if (path === '/settings' && method === 'PUT') { requireRole(user, ['ceo', 'accountant']); const b = await readBody(request); await env.DB.prepare("insert into settings (id, data, updated_at) values ('studio', ?, ?) on conflict(id) do update set data = excluded.data, updated_at = excluded.updated_at").bind(JSON.stringify(b), now()).run(); return json({ ok: true }); }
@@ -211,7 +220,7 @@ async function api(request, env, url) {
     if (method === 'GET') { if (!existing || !canRead(c, existing, user, onProject)) throw fail('Not found.', 404); return json(existing); }
     if (method === 'PUT') {
       let doc = Object.assign({}, await readBody(request), { id }); if (!canWrite(c, doc, user, onProject, existing)) throw fail('Your role cannot change this record.', 403);
-      if (c === 'projects' && user.role === 'designer') { const merged = Object.assign({}, existing); for (const k of DESIGNER_PROJECT_FIELDS) if (k in doc) merged[k] = doc[k]; doc = merged; }
+      if (c === 'projects' && EXTERNAL(user.role)) { const merged = Object.assign({}, existing); for (const k of DESIGNER_PROJECT_FIELDS) if (k in doc) merged[k] = doc[k]; doc = merged; }
       await env.DB.prepare(UPSERT).bind(...rowFor(c, doc)).run(); return json(doc);
     }
     if (method === 'DELETE') { if (!existing) return json({ ok: true }); if (!canDelete(c, existing, user, onProject)) throw fail('Your role cannot delete this record.', 403); await env.DB.prepare('delete from docs where collection = ? and id = ?').bind(c, id).run(); return json({ ok: true }); }

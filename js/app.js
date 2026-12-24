@@ -10,7 +10,7 @@
     { id: 'brands', icon: 'brands' }, { id: 'resources', icon: 'resources' }, { id: 'calendar', icon: 'calendar' }, { id: 'finance', icon: 'finance' },
     { id: 'bi', icon: 'bi' }, { id: 'integrations', icon: 'integrations' }, { id: 'settings', icon: 'settings' }
   ];
-  const ROLE_HOME = { ceo: 'overview', pm: 'pipeline', accountant: 'finance', designer: 'workspace' };
+  const ROLE_HOME = { ceo: 'overview', pm: 'pipeline', accountant: 'finance', designer: 'workspace', freelancer: 'workspace' };
 
   /* ---------- theme ---------- */
   let theme = 'system'; try { theme = localStorage.getItem('mso.theme') || 'system'; } catch (e) {}
@@ -260,7 +260,7 @@
       if (MSO.auth.google) box.append(h('button', { class: 'btn', html: icon('mail') + ' Continue with Google (adds Gmail access)', onclick: () => MSO.auth.googleSignIn() }));
       if (CFG.ALLOW_DEMO) box.append(h('div', { class: 'divider' }), h('button', { class: 'btn ghost small', text: 'Explore the demo workspace instead', onclick: async () => { MSO.sb = null; MSO.auth = null; await store.init(MSO.DemoAdapter()); renderAuth(); } }));
     } else {
-      const roles = [['ceo', 'Raghda', 'Studio command center, finance and BI'], ['pm', 'Sara Al-Dossary', 'Pipeline, review, resourcing'], ['accountant', 'Omar Fathy', 'Invoices, receivables, cash flow'], ['designer', 'Layla Haddad', 'My workspace, briefs, submissions']];
+      const roles = [['ceo', 'Raghda', 'Studio command center, finance and BI'], ['pm', 'Sara Al-Dossary', 'Pipeline, review, resourcing'], ['accountant', 'Omar Fathy', 'Invoices, receivables, cash flow'], ['designer', 'Layla Haddad', 'My workspace, briefs, submissions'], ['freelancer', 'Rami Saleh', 'Assigned projects only, no studio data']];
       box.append(h('div', {}, h('h2', { text: 'Demo workspace' }), h('p', { class: 'muted small', text: t('enter_demo') + ':' })),
         h('div', { class: 'roles' }, ...roles.map(([role, name, sub]) => { const p = store.list('people').find(x => x.name === name); return h('button', { onclick: () => { setSession({ personId: p.id, role, name: p.name, email: p.email, source: 'demo' }); renderShell(); } }, U.avatar(p), h('div', {}, h('div', { class: 'rt', text: name + ' · ' + t('role_' + role) }), h('div', { class: 'rs', text: sub }))); })),
         h('p', { class: 'tiny muted', text: 'Illustrative data. The deployed site signs people in with email and password and keeps real studio records in its own database.' }));
@@ -303,7 +303,7 @@
   function buildNav() {
     const { nav } = MSO.shell; nav.innerHTML = ''; const role = MSO.role(); const route = currentRoute();
     const alerts = MSO.can('overview') ? E.alerts().filter(a => ['critical', 'high'].includes(a.sev)).length : 0;
-    const pending = role === 'pm' || role === 'ceo' ? store.list('submissions').filter(s => s.status === 'internal_review').length : role === 'designer' ? store.list('submissions').filter(s => s.personId === MSO.session().personId && s.status === 'revisions').length : 0;
+    const pending = role === 'pm' || role === 'ceo' ? store.list('submissions').filter(s => s.status === 'internal_review').length : MSO.isExternal(role) ? store.list('submissions').filter(s => s.personId === MSO.session().personId && s.status === 'revisions').length : 0;
     const groups = [['Studio', ['overview', 'pipeline', 'workspace', 'review']], ['Accounts', ['brands', 'resources', 'calendar']], ['Business', ['finance', 'bi']], ['System', ['integrations', 'settings']]];
     for (const [label, ids] of groups) { const items = ids.filter(id => MSO.can(id, role)); if (!items.length) continue; nav.append(h('div', { class: 'navsec', text: label })); for (const id of items) { const n = NAV.find(x => x.id === id); const a = h('a', { href: '#' + id, class: route === id ? 'active' : '', html: icon(n.icon) + `<span>${esc(t('nav_' + id))}</span>` }); if (id === 'overview' && alerts) a.append(h('span', { class: 'badge', text: alerts })); if (id === 'review' && pending) a.append(h('span', { class: 'badge', text: pending })); a.onclick = () => { MSO.shell.app.classList.remove('rail-open'); document.querySelector('.scrim.rail')?.remove(); }; nav.append(a); } }
   }
@@ -339,7 +339,7 @@
     const role = MSO.role();
     const items = [];
     for (const n of NAV) if (MSO.can(n.id, role)) items.push({ k: 'Module', l: t('nav_' + n.id), go: () => MSO.go(n.id), ic: n.icon });
-    for (const p of store.list('projects')) if (role !== 'designer' || p.designerIds.includes(MSO.session().personId)) items.push({ k: 'Project', l: p.code + ' · ' + p.name, s: E.brand(p.brandId)?.name, go: () => MSO.openProject(p.id) });
+    for (const p of store.list('projects')) if (!MSO.isExternal(role) || p.designerIds.includes(MSO.session().personId)) items.push({ k: 'Project', l: p.code + ' · ' + p.name, s: E.brand(p.brandId)?.name, go: () => MSO.openProject(p.id) });
     for (const b of store.list('brands')) items.push({ k: 'Brand', l: b.name, s: b.client, go: () => MSO.go('brands', { open: { brand: b.id } }) });
     if (MSO.canSeeMoney(role)) for (const i of store.list('invoices')) items.push({ k: 'Invoice', l: i.number + ' · ' + (E.brand(i.brandId)?.name || ''), s: fmt.money(i.total, i.currency) + ' · ' + E.effectiveStatus(i), go: () => MSO.go('finance-invoices', { open: { invoice: i.id } }) });
     for (const p of store.list('people')) items.push({ k: 'Person', l: p.name, s: p.title, go: () => MSO.go('resources') });
@@ -369,7 +369,7 @@
     const v = await MSO.prompt('New project', [
       { k: 'name', label: 'Project name', required: true, full: true }, { k: 'brandId', label: 'Brand', type: 'select', options: brands.map(b => ({ v: b.id, l: b.name })) }, { k: 'market', label: 'Market', type: 'select', options: ['KSA', 'UAE', 'EG', 'KW', 'QA', 'BH', 'OM'].map(m => ({ v: m, l: m })) },
       { k: 'type', label: 'Project type', type: 'select', options: ['Monthly social calendar', 'Campaign', 'Brand identity', 'Reels pack', 'Website', 'Packaging', 'Pitch', 'Key visual', 'Event collateral', 'Other'].map(x => ({ v: x, l: x })) }, { k: 'priority', label: 'Priority', type: 'select', options: ['Low', 'Normal', 'High', 'Critical'].map(x => ({ v: x, l: x })) },
-      { k: 'pmId', label: 'Project manager', type: 'select', options: people.filter(p => ['pm', 'ceo'].includes(p.role)).map(p => ({ v: p.id, l: p.name })) }, { k: 'designerIds', label: 'Creative team', type: 'multiselect', options: people.filter(p => p.role === 'designer').map(p => ({ v: p.id, l: p.name.split(' ')[0] })), full: true },
+      { k: 'pmId', label: 'Project manager', type: 'select', options: people.filter(p => ['pm', 'ceo'].includes(p.role)).map(p => ({ v: p.id, l: p.name })) }, { k: 'designerIds', label: 'Creative team', type: 'multiselect', options: people.filter(p => MSO.isCreative(p.role)).map(p => ({ v: p.id, l: p.name.split(' ')[0] })), full: true },
       { k: 'startDate', label: 'Start', type: 'date' }, { k: 'internalDeadline', label: t('deadline_internal'), type: 'date' }, { k: 'clientDeadline', label: t('deadline_client'), type: 'date', required: true },
       { k: 'estimatedHours', label: 'Estimated hours', type: 'number' }, { k: 'budget', label: 'Production budget (' + E.base() + ')', type: 'number' }, { k: 'contractedRevenue', label: 'Contracted revenue (brand currency)', type: 'number' },
       { k: 'recurring', label: 'Recurring monthly deliverable', type: 'checkbox' }, { k: 'driveUrl', label: 'Google Drive folder', placeholder: 'https://drive.google.com/…', full: true }, { k: 'brief', label: t('brief'), type: 'textarea', full: true }, { k: 'deliverables', label: 'Deliverables (one per line)', type: 'textarea', full: true }
@@ -404,7 +404,7 @@
       card.innerHTML = ''; if (!list.length) { card.style.display = 'none'; if (opts.onCount) opts.onCount(0); return; } card.style.display = ''; if (opts.onCount) opts.onCount(list.length);
       card.append(h('div', { class: 'cardhead' }, h('h3', {}, h('span', { class: 'pill pink', text: String(list.length) }), ' ', list.length === 1 ? 'person waiting for access' : 'people waiting for access'), h('span', { class: 'muted small', text: 'Approve grants the role their title maps to and creates their team record.' })));
       list.forEach(m => {
-        const roleSel = h('select', { class: 'input', style: { height: '30px', width: 'auto' } }, ...['designer', 'pm', 'accountant', 'ceo'].filter(r => MSO.role() === 'ceo' || r === 'designer').map(r => h('option', { value: r, text: roleLabel(r), selected: r === m.requestedRole })));
+        const roleSel = h('select', { class: 'input', style: { height: '30px', width: 'auto' } }, ...['designer', 'freelancer', 'pm', 'accountant', 'ceo'].filter(r => MSO.role() === 'ceo' || MSO.isCreative(r)).map(r => h('option', { value: r, text: roleLabel(r), selected: r === m.requestedRole })));
         const people = store.list('people'); const personSel = h('select', { class: 'input', style: { height: '30px', width: 'auto' } }, h('option', { value: '', text: m.suggestedPersonName ? 'Link to ' + m.suggestedPersonName : 'Create team record' }), ...people.map(p => h('option', { value: p.id, text: 'Link to ' + p.name, selected: p.id === m.suggestedPersonId })));
         const row = h('div', { class: 'row wrap', style: { padding: '10px 0', borderTop: '1px solid var(--rule)' } },
           U.avatar({ name: m.displayName || m.email, color: 'var(--accent)' }), h('div', { class: 'grow' }, h('div', { class: 'semi', text: m.displayName || m.email }), h('div', { class: 'tiny muted', text: `${m.email} · asked ${fmt.rel(m.createdAt.slice(0, 10))}` }), h('div', { class: 'small', text: `${m.requestedTitle || 'No title'}${m.requestedTeam ? ' · ' + m.requestedTeam : ''}` })),
@@ -417,14 +417,14 @@
   // Supabase member management (CEO): list login accounts, assign role + linked person.
   MSO.membersPanel = function () {
     const wrap = h('div', { class: 'stack gap-sm' }); const sb = MSO.sb;
-    if (MSO.auth?.kind === 'cloudflare') { (async () => { try { const { members } = await MSO.api('GET', '/members'); const roles = ['', 'ceo', 'pm', 'accountant', 'designer']; const people = store.list('people'); const me = store.state.session.userId;
+    if (MSO.auth?.kind === 'cloudflare') { (async () => { try { const { members } = await MSO.api('GET', '/members'); const roles = ['', 'ceo', 'pm', 'accountant', 'designer', 'freelancer']; const people = store.list('people'); const me = store.state.session.userId;
       wrap.append(U.table([{ l: 'Login', v: m => h('div', {}, h('div', { class: 'semi', text: m.displayName || m.email }), h('div', { class: 'tiny muted', text: m.email + (m.requestedTitle ? ' · ' + m.requestedTitle : '') })) }, { l: 'Status', v: m => h('span', { class: 'pill ' + (m.status === 'active' ? 'good' : m.status === 'declined' ? 'bad' : 'warn'), text: m.status }) }, { l: 'Role', v: m => h('select', { class: 'input', style: { height: '30px', width: 'auto' }, disabled: m.id === me, onchange: async e => { try { await MSO.api('PATCH', '/members/' + m.id, { role: e.target.value || null }); MSO.toast('Role updated', 'good'); } catch (err) { MSO.toast(err.message, 'bad'); } } }, ...roles.map(r => h('option', { value: r, text: r ? t('role_' + r) : 'No access (pending)', selected: (m.role || '') === r }))) }, { l: 'Team member', v: m => h('select', { class: 'input', style: { height: '30px', width: 'auto' }, onchange: async e => { try { await MSO.api('PATCH', '/members/' + m.id, { personId: e.target.value || null }); MSO.toast('Linked', 'good'); } catch (err) { MSO.toast(err.message, 'bad'); } } }, h('option', { value: '', text: 'Not linked' }), ...people.map(p => h('option', { value: p.id, text: p.name, selected: m.personId === p.id }))) }, { l: 'Since', v: m => fmt.date((m.createdAt || '').slice(0, 10)) }, { l: '', v: m => m.id === me ? h('span', { class: 'pill', text: 'You' }) : h('button', { class: 'btn xs ghost danger', text: 'Remove', onclick: async () => { if (await MSO.confirm('Remove ' + m.email + '\'s login?', { danger: true, ok: 'Remove' })) { await MSO.api('DELETE', '/members/' + m.id); MSO.rerender(); } } }) }], members));
       wrap.append(h('p', { class: 'tiny muted', text: 'Link each login to a team member so time logs, assignments and the designer workspace know who they are.' })); } catch (e) { wrap.append(h('p', { class: 'small bad-text', text: e.message })); } })(); return wrap; }
     if (!sb) return wrap;
     (async () => {
       const { data, error } = await sb.from('mso_members').select('user_id,email,role,person_id,display_name,created_at').order('created_at');
       if (error) { wrap.append(h('p', { class: 'small bad-text', text: 'Could not load members: ' + error.message })); return; }
-      const roles = ['', 'ceo', 'pm', 'accountant', 'designer']; const people = store.list('people');
+      const roles = ['', 'ceo', 'pm', 'accountant', 'designer', 'freelancer']; const people = store.list('people');
       wrap.append(U.table([{ l: 'Login', v: m => h('div', {}, h('div', { class: 'semi', text: m.display_name || m.email }), h('div', { class: 'tiny muted', text: m.email })) }, { l: 'Role', v: m => h('select', { class: 'input', style: { height: '30px', width: 'auto' }, onchange: async e => { const { error } = await sb.from('mso_members').update({ role: e.target.value || null }).eq('user_id', m.user_id); MSO.toast(error ? error.message : 'Role updated', error ? 'bad' : 'good'); } }, ...roles.map(r => h('option', { value: r, text: r ? t('role_' + r) : 'No access (pending)', selected: (m.role || '') === r }))) }, { l: 'Team member', v: m => h('select', { class: 'input', style: { height: '30px', width: 'auto' }, onchange: async e => { const { error } = await sb.from('mso_members').update({ person_id: e.target.value || null }).eq('user_id', m.user_id); MSO.toast(error ? error.message : 'Linked', error ? 'bad' : 'good'); } }, h('option', { value: '', text: 'Not linked' }), ...people.map(p => h('option', { value: p.id, text: p.name, selected: m.person_id === p.id }))) }, { l: 'Since', v: m => fmt.date((m.created_at || '').slice(0, 10)) }], data || []));
     })();
     return wrap;

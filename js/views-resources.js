@@ -14,7 +14,7 @@
     // Capacity table
     const left = h('div', { class: 'stack' });
     left.append(U.card('Capacity vs commitment', U.table([
-      { l: 'Person', v: c => h('div', { class: 'row' }, U.avatar(c.person), h('div', {}, h('div', { class: 'semi', text: c.person.name }), h('div', { class: 'tiny muted', text: c.person.title }))) },
+      { l: 'Person', v: c => h('div', { class: 'row' }, U.avatar(c.person), h('div', {}, h('div', { class: 'semi', text: c.person.name }), h('div', { class: 'tiny muted' }, c.person.title, c.person.role === 'freelancer' ? h('span', { class: 'pill xs lime', text: 'Freelance' }) : null))) },
       { l: 'Available', r: true, v: c => h('span', { class: 'num', text: fmt.num(c.available) }) }, { l: 'Committed', r: true, v: c => h('span', { class: 'num ' + (c.allocated > c.available ? 'bold' : ''), text: fmt.num(c.allocated) }) }, { l: 'Logged', r: true, v: c => h('span', { class: 'num', text: fmt.num(c.actual, 1) }) }, { l: 'Billable', r: true, v: c => h('span', { class: 'num muted', text: fmt.num(c.billable, 1) }) },
       { l: 'Load', v: c => h('div', { class: 'row', style: { minWidth: '140px' } }, U.progress(Math.min(100, c.load), c.load > 105 ? 'bad' : c.load > 90 ? 'warn' : ''), h('span', { class: 'tiny num', text: fmt.pct(c.load) })) },
       { l: 'Leave', v: c => c.days.some(d => d.onLeave) ? h('span', { class: 'pill', text: c.days.filter(d => d.onLeave && d.isWork).length + ' d' }) : h('span', { class: 'faint', text: '—' }) },
@@ -48,7 +48,7 @@
     const wi = U.card('What-if simulation', h('p', { class: 'tiny muted', text: 'Try a change before committing to it. Nothing is saved until you apply it from the project.' }));
     const openPs = E.projectsComputed().filter(E.isOpen).sort((a, b) => a.clientDeadline.localeCompare(b.clientDeadline));
     const selP = h('select', { class: 'input' }, h('option', { value: '', text: 'Choose a project…' }), ...openPs.map(p => h('option', { value: p.id, text: p.code + ' · ' + p.name, selected: sim.moveProject?.id === p.id })));
-    const selD = h('select', { class: 'input' }, h('option', { value: '', text: 'Add a designer (optional)' }), ...store.list('people').filter(p => p.role === 'designer').map(p => h('option', { value: p.id, text: p.name, selected: sim.moveProject?.addDesigner === p.id })));
+    const selD = h('select', { class: 'input' }, h('option', { value: '', text: 'Add a designer (optional)' }), ...store.list('people').filter(p => MSO.isCreative(p.role)).map(p => h('option', { value: p.id, text: p.name, selected: sim.moveProject?.addDesigner === p.id })));
     const dateIn = h('input', { class: 'input', type: 'date', value: sim.moveProject?.deadline || '' }); const hrsIn = h('input', { class: 'input', type: 'number', placeholder: 'Extra hours of scope', value: sim.moveProject?.extra || '' });
     const out = h('div', { class: 'stack gap-sm mt-sm' });
     const run = () => { out.innerHTML = ''; const p = E.project(selP.value); if (!p) return; sim.moveProject = { id: p.id, deadline: dateIn.value, addDesigner: selD.value, extra: +hrsIn.value || 0 }; const before = E.computeProject(p); const patched = Object.assign({}, p, { clientDeadline: dateIn.value || p.clientDeadline, designerIds: selD.value && !p.designerIds.includes(selD.value) ? [...p.designerIds, selD.value] : p.designerIds, estimatedHours: (p.estimatedHours || 0) + (+hrsIn.value || 0) }); const after = E.computeProject(patched);

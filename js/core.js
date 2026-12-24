@@ -9,7 +9,7 @@
     en: {
       app: 'Mutlaq Studio OS', tagline: 'Creative Operations & BI', demo: 'Demo data', search: 'Search projects, brands, invoices…', quick: 'Quick create',
       approve: 'Approve', reject: 'Reject', request_changes: 'Request changes', compare: 'Compare', comment: 'Comment', internal: 'Internal', client: 'Client', weekly: 'Weekly', monthly: 'Monthly', invoices: 'Invoices', receivables: 'Receivables', expenses: 'Expenses', cashflow: 'Cash flow', transactions: 'Transactions', record_payment: 'Record payment', send_reminder: 'Send reminder', payment_history: 'Payment history', nav_overview: 'Studio Overview', nav_pipeline: 'Project Pipeline', nav_workspace: 'My Workspace', nav_review: 'Creative Review', nav_brands: 'Brands & Markets', nav_resources: 'Resource Planning', nav_calendar: 'Calendar', nav_finance: 'Finance', nav_bi: 'Business Intelligence', nav_integrations: 'Integrations', nav_settings: 'Settings',
-      role_ceo: 'CEO / Studio Director', role_pm: 'Project Manager', role_accountant: 'Accountant', role_designer: 'Designer',
+      role_ceo: 'CEO / Studio Director', role_pm: 'Project Manager', role_accountant: 'Accountant', role_designer: 'Designer', role_freelancer: 'Freelancer',
       attention: 'Management attention', why: 'Why', action: 'Suggested action', all_clear: 'Nothing needs attention right now.',
       contracted: 'Contracted revenue', recognized: 'Recognized revenue', invoiced: 'Invoiced', collected: 'Collected', outstanding: 'Outstanding receivables', opex: 'Operating costs', gross: 'Gross profit', opprofit: 'Operating profit', margin: 'Profit margin', cash: 'Verified cash', projected: 'Projected cash (30d)', active: 'Active projects', at_risk: 'Projects at risk', ontime: 'On-time delivery', utilization: 'Team utilization', concentration: 'Top-client share',
       save: 'Save', cancel: 'Cancel', close: 'Close', create: 'Create', edit: 'Edit', delete: 'Delete', add: 'Add', open: 'Open', copy: 'Copy', copied: 'Copied',
@@ -24,7 +24,7 @@
     ar: {
       app: 'نظام استوديو مطلق', tagline: 'العمليات الإبداعية وذكاء الأعمال', demo: 'بيانات تجريبية', search: 'ابحث في المشاريع والعلامات والفواتير…', quick: 'إنشاء سريع',
       approve: 'اعتماد', reject: 'رفض', request_changes: 'طلب تعديلات', compare: 'مقارنة', comment: 'تعليق', internal: 'داخلي', client: 'العميل', weekly: 'أسبوعي', monthly: 'شهري', invoices: 'الفواتير', receivables: 'الذمم المدينة', expenses: 'المصروفات', cashflow: 'التدفق النقدي', transactions: 'الحركات البنكية', record_payment: 'تسجيل دفعة', send_reminder: 'إرسال تذكير', payment_history: 'سجل الدفعات', nav_overview: 'نظرة عامة', nav_pipeline: 'خط المشاريع', nav_workspace: 'مساحتي', nav_review: 'المراجعة الإبداعية', nav_brands: 'العلامات والأسواق', nav_resources: 'تخطيط الموارد', nav_calendar: 'التقويم', nav_finance: 'المالية', nav_bi: 'ذكاء الأعمال', nav_integrations: 'التكاملات', nav_settings: 'الإعدادات',
-      role_ceo: 'الرئيس التنفيذي', role_pm: 'مدير المشاريع', role_accountant: 'المحاسب', role_designer: 'مصمم',
+      role_ceo: 'الرئيس التنفيذي', role_pm: 'مدير المشاريع', role_accountant: 'المحاسب', role_designer: 'مصمم', role_freelancer: 'مستقل',
       attention: 'يحتاج انتباه الإدارة', why: 'السبب', action: 'إجراء مقترح', all_clear: 'لا يوجد ما يستدعي الانتباه الآن.',
       contracted: 'الإيراد المتعاقد عليه', recognized: 'الإيراد المحقق', invoiced: 'المفوتر', collected: 'المحصّل', outstanding: 'الذمم المدينة', opex: 'التكاليف التشغيلية', gross: 'إجمالي الربح', opprofit: 'الربح التشغيلي', margin: 'هامش الربح', cash: 'النقد المتحقق', projected: 'النقد المتوقع (٣٠ يوم)', active: 'مشاريع نشطة', at_risk: 'مشاريع معرضة للخطر', ontime: 'التسليم في الوقت', utilization: 'استغلال الفريق', concentration: 'حصة أكبر عميل',
       save: 'حفظ', cancel: 'إلغاء', close: 'إغلاق', create: 'إنشاء', edit: 'تعديل', delete: 'حذف', add: 'إضافة', open: 'فتح', copy: 'نسخ', copied: 'تم النسخ',
@@ -419,10 +419,14 @@
     ceo: ['overview', 'pipeline', 'workspace', 'review', 'brands', 'resources', 'calendar', 'finance', 'bi', 'integrations', 'settings'],
     pm: ['overview', 'pipeline', 'workspace', 'review', 'brands', 'resources', 'calendar', 'integrations', 'settings'],
     accountant: ['overview', 'brands', 'calendar', 'finance', 'bi', 'integrations', 'settings'],
-    designer: ['workspace', 'pipeline', 'review', 'brands', 'resources', 'calendar', 'settings']
+    designer: ['workspace', 'pipeline', 'review', 'brands', 'resources', 'calendar', 'settings'],
+    freelancer: ['workspace', 'pipeline', 'review', 'calendar', 'settings']
   };
   MSO.can = (module, role) => (PERMS[role || store.state.session?.role] || []).includes(module);
   MSO.canSeeMoney = (role) => ['ceo', 'accountant'].includes(role || store.state.session?.role);
   MSO.canSeeProjectMoney = (role) => ['ceo', 'accountant', 'pm'].includes(role || store.state.session?.role);
   MSO.PERMS = PERMS;
+  // External creatives (designers, freelancers) only ever see what they are assigned to.
+  MSO.isExternal = (role) => ['designer', 'freelancer'].includes(role || store.state.session?.role);
+  MSO.isCreative = (role) => ['designer', 'freelancer'].includes(role);
 })();

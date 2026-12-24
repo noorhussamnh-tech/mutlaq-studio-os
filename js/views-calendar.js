@@ -6,7 +6,7 @@
     const role = MSO.role(); const money = MSO.canSeeMoney(role); const me = MSO.session().personId; month = month || MSO.today().slice(0, 7);
     page.append(MSO.pageHead(t('nav_calendar'), 'Deadlines, billing dates, leave and renewals on one grid.', [h('button', { class: 'btn sm', html: icon('download', 'sm') + ' ICS', onclick: exportICS })]));
     const evs = [];
-    const ps = E.projectsComputed().filter(p => role !== 'designer' || p.designerIds.includes(me));
+    const ps = E.projectsComputed().filter(p => !MSO.isExternal(role) || p.designerIds.includes(me));
     ps.forEach(p => { if (show.has('internal')) evs.push({ date: p.internalDeadline, label: p.code + ' internal', title: p.name + ' · internal deadline', p }); if (show.has('client')) evs.push({ date: p.clientDeadline, label: p.code + ' ' + (E.brand(p.brandId)?.name || ''), title: p.name + ' · client deadline', cls: 'client', p }); });
     if (money && show.has('invoice')) store.list('invoices').filter(i => !['Draft', 'Cancelled', 'Paid'].includes(E.effectiveStatus(i))).forEach(i => evs.push({ date: i.dueDate, label: i.number + ' due', title: fmt.money(i.total, i.currency) + ' · ' + (E.brand(i.brandId)?.name || ''), cls: E.effectiveStatus(i) === 'Overdue' ? 'late' : 'invoice', inv: i }));
     if (show.has('leave')) { store.list('people').forEach(pp => (pp.leave || []).forEach(l => { for (let d = l.from; d <= l.to; d = MSO.addDays(d, 1)) if (d.startsWith(month)) evs.push({ date: d, label: pp.name.split(' ')[0] + ' · ' + l.type, cls: 'leave' }); })); (store.state.settings.holidays || []).forEach(hd => evs.push({ date: hd.date, label: hd.name, cls: 'leave' })); }
