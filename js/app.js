@@ -14,7 +14,7 @@
 
   /* ---------- theme ---------- */
   let theme = 'system'; try { theme = localStorage.getItem('mso.theme') || 'system'; } catch (e) {}
-  MSO.setTheme = (v) => { theme = v; try { localStorage.setItem('mso.theme', v); } catch (e) {} if (v === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', v); };
+  MSO.setTheme = (v) => { theme = v; try { localStorage.setItem('mso.theme', v); } catch (e) {} if (v === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', v); const lg = document.getElementById('kijamii-logo'); if (lg) lg.src = MSO.isDark() ? 'assets/kijamii-white.png' : 'assets/kijamii-black.png'; };
   MSO.theme = () => theme;
   MSO.isDark = () => theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
 
