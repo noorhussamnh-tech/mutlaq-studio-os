@@ -183,7 +183,7 @@ async function api(request, env, url, ctx) {
     const TEAM_FOR = { pm: 'Client services', accountant: 'Finance', designer: 'Creative', freelancer: 'Freelance' }; const pickedRole = ['pm', 'accountant', 'designer', 'freelancer'].includes(b.role) ? b.role : null;
     const title = String(b.title || '').trim(); const team = pickedRole ? TEAM_FOR[pickedRole] : String(b.team || '').trim(); const requestedRole = pickedRole || roleForTitle(team, title);
     const count = (await env.DB.prepare('select count(*) as n from users').first()).n; const first = count === 0;
-    if (!first && !requestedRole) throw fail('Choose the role you are asking for so the director knows what access to grant.');
+    if (!first && !requestedRole) throw fail('Choose your role so the director knows what access to grant.');
     const role = first ? 'ceo' : null; const status = first ? 'active' : 'pending';
     const { hash, salt } = await hashPassword(password); const id = randomToken().slice(0, 24);
     await env.DB.prepare('insert into users (id, email, pass_hash, salt, display_name, role, person_id, created_at, requested_role, requested_title, requested_team, status) values (?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, email, hash, salt, name, role, null, now(), first ? 'ceo' : requestedRole, title || (first ? 'CEO / Studio Director' : null), team || (first ? 'Leadership' : null), status).run();
