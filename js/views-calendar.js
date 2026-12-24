@@ -4,7 +4,7 @@
   let month = null, show = new Set(['internal', 'client', 'invoice', 'leave', 'renewal']), gcal = null, gcalTried = false;
   MSO.views.calendar = { render(page) {
     const role = MSO.role(); const money = MSO.canSeeMoney(role); const me = MSO.session().personId; month = month || MSO.today().slice(0, 7);
-    page.append(MSO.pageHead(t('nav_calendar'), 'Deadlines, billing dates, leave and renewals on one grid.', [h('button', { class: 'btn sm', html: icon('download', 'sm') + ' ICS', onclick: exportICS })]));
+    page.append(MSO.pageHead(t('nav_calendar'), 'Deadlines, billing dates, leave and renewals on one grid.', [h('button', { class: 'btn sm', html: icon('download', 'sm') + ' Add to my calendar', title: 'Downloads the deadlines as a calendar file (.ics) you can open in Google Calendar, Apple Calendar or Outlook', onclick: exportICS })]));
     const evs = [];
     const ps = E.projectsComputed().filter(p => !MSO.isExternal(role) || p.designerIds.includes(me));
     ps.forEach(p => { if (show.has('internal')) evs.push({ date: p.internalDeadline, label: p.code + ' internal', title: p.name + ' · internal deadline', p }); if (show.has('client')) evs.push({ date: p.clientDeadline, label: p.code + ' ' + (E.brand(p.brandId)?.name || ''), title: p.name + ' · client deadline', cls: 'client', p }); });
