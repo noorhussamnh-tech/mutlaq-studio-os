@@ -209,9 +209,15 @@ async function api(request, env, url, ctx) {
   }
   if (path === '/auth/login' && method === 'POST') {
     const b = await readBody(request); const email = String(b.email || '').trim().toLowerCase(); const password = String(b.password || '');
+    // Throttle: 10 failures per email or per address in 15 minutes, then a 15-minute wait. Successful sign-in clears the counters.
+    const ip = request.headers.get('cf-connecting-ip') || 'unknown'; const keys = ['e:' + email, 'ip:' + ip]; const WINDOW = 15 * 60e3, LIMIT = 10;
+    for (const k of keys) { const r = await env.DB.prepare('select count, window_start from login_attempts where key = ?').bind(k).first(); if (r && Date.now() - Date.parse(r.window_start) < WINDOW && r.count >= LIMIT) throw fail('Too many sign-in attempts. Wait 15 minutes, or use “Forgot password?”.', 429); }
+    const bump = async () => { for (const k of keys) { const r = await env.DB.prepare('select count, window_start from login_attempts where key = ?').bind(k).first(); if (!r || Date.now() - Date.parse(r.window_start) >= WINDOW) await env.DB.prepare('insert or replace into login_attempts (key, count, window_start) values (?,?,?)').bind(k, 1, now()).run(); else await env.DB.prepare('update login_attempts set count = count + 1 where key = ?').bind(k).run(); } };
+    const clear = async () => { await env.DB.batch(keys.map(k => env.DB.prepare('delete from login_attempts where key = ?').bind(k))); };
     const u = await env.DB.prepare('select * from users where email = ?').bind(email).first();
-    if (!u) { await hashPassword(password, undefined); throw fail('Email or password is incorrect.', 401); }
-    const { hash } = await hashPassword(password, u.salt); if (!timingSafeEqual(hash, u.pass_hash)) throw fail('Email or password is incorrect.', 401);
+    if (!u) { await hashPassword(password, undefined); await bump(); throw fail('Email or password is incorrect.', 401); }
+    const { hash } = await hashPassword(password, u.salt); if (!timingSafeEqual(hash, u.pass_hash)) { await bump(); throw fail('Email or password is incorrect.', 401); }
+    await clear();
     const token = await createSession(env, u.id);
     return json({ user: { id: u.id, email: u.email, displayName: u.display_name, role: u.role, personId: u.person_id }, token }, 200, { 'set-cookie': cookieFor(token, request, b.remember !== false) });
   }
