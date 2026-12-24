@@ -350,3 +350,12 @@ body::after{bottom:-20vmax;inset-inline-start:auto;right:-16vmax;animation:trave
 @keyframes travel-b{0%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(-70vw,-22vh,0) scale(1.15)}100%{transform:translate3d(-115vw,-6vh,0) scale(1.05)}}
 html[dir="rtl"] body::before{animation-name:travel-b}html[dir="rtl"] body::after{animation-name:travel-a}
 @media (prefers-reduced-motion:reduce){body{animation:none}}
+/* stronger colour field */
+body{background-image:linear-gradient(115deg,var(--bg) 0%,color-mix(in oklab,var(--bg) 68%,var(--accent)) 26%,color-mix(in oklab,var(--bg) 90%,#7FE0E6) 48%,color-mix(in oklab,var(--bg) 66%,var(--teal,#0E7C87)) 72%,var(--bg) 100%)}
+:root[data-theme="dark"] body{background-image:linear-gradient(115deg,#031418 0%,#0B4650 26%,#052A30 48%,#0E5F6A 72%,#031418 100%)}
+body::before,body::after{opacity:.9;filter:blur(60px)}
+:root:not([data-theme="dark"]) body::before{background:radial-gradient(circle,color-mix(in oklab,var(--accent) 62%,transparent),transparent 62%)}
+:root:not([data-theme="dark"]) body::after{background:radial-gradient(circle,color-mix(in oklab,#7FE0E6 75%,transparent),transparent 62%)}
+:root[data-theme="dark"] body::before{opacity:.75;background:radial-gradient(circle,rgba(43,179,191,.55),transparent 62%)}
+:root[data-theme="dark"] body::after{opacity:.6;background:radial-gradient(circle,rgba(127,224,230,.45),transparent 62%)}
+.card{background:color-mix(in oklab,var(--surface) 88%,transparent)}
