@@ -37,6 +37,7 @@
     const role = MSO.role(); const canMoney = MSO.canSeeMoney(role); const base = E.base(); const pr = periodRange();
     page.append(MSO.pageHead(role === 'accountant' ? 'Financial pulse' : 'Studio command center', 'Four questions, answered from the records in this workspace as of ' + fmt.dateLong(MSO.today()) + '.', [h('button', { class: 'btn sm', html: icon('refresh', 'sm') + ' Refresh', onclick: () => MSO.rerender() })]));
     const pendingCard = MSO.pendingRequestsCard && MSO.pendingRequestsCard(); if (pendingCard) page.append(pendingCard);
+    const leaveCard = MSO.leaveRequestsCard && MSO.leaveRequestsCard(); if (leaveCard) page.append(leaveCard);
     page.append(filterBar());
     const scope = { fromKey: pr.fromKey, toKey: pr.toKey, brandId: F.brandId, region: F.region, billing: F.billing };
     const globalAlerts = E.alerts();

@@ -39,7 +39,7 @@
     { id: 'p-mutlaq', name: 'Raghda', nameAr: 'رغدة', role: 'ceo', title: 'CEO / Studio Director', email: 'raghda@example.com', capacity: 20, costRate: 420, color: '#345CFF', skills: ['Direction', 'Strategy'] },
     { id: 'p-sara', name: 'Sara Al-Dossary', nameAr: 'سارة الدوسري', role: 'pm', title: 'Project Manager', email: 'sara@example.com', capacity: 40, costRate: 260, color: '#E6009D', skills: ['Delivery', 'Client servicing'] },
     { id: 'p-omar', name: 'Omar Fathy', nameAr: 'عمر فتحي', role: 'accountant', title: 'Accountant', email: 'omar@example.com', capacity: 40, costRate: 210, color: '#5F8A00', skills: ['Invoicing', 'Reconciliation'] },
-    { id: 'p-layla', name: 'Layla Haddad', nameAr: 'ليلى حداد', role: 'designer', title: 'Senior Art Director', email: 'layla@example.com', capacity: 40, costRate: 240, color: '#C5F542', skills: ['Branding', 'Campaign', 'KV'] },
+    { id: 'p-layla', name: 'Layla Haddad', nameAr: 'ليلى حداد', role: 'designer', title: 'Senior Art Director', email: 'layla@example.com', capacity: 40, costRate: 240, color: '#C5F542', skills: ['Branding', 'Campaign', 'KV'], leave: [{ type: 'Sick leave', from: day(-6), to: day(-5), requestId: 'lr-3' }] },
     { id: 'p-yousef', name: 'Yousef Nasser', nameAr: 'يوسف ناصر', role: 'designer', title: 'Motion Designer', email: 'yousef@example.com', capacity: 40, costRate: 230, color: '#345CFF', skills: ['Motion', 'Reels', '3D'] },
     { id: 'p-nour', name: 'Nour El-Sayed', nameAr: 'نور السيد', role: 'designer', title: 'Social Designer', email: 'nour@example.com', capacity: 40, costRate: 190, color: '#E6009D', skills: ['Social', 'Layout'] },
     { id: 'p-khalid', name: 'Khalid Mansour', nameAr: 'خالد منصور', role: 'designer', title: 'Graphic Designer', email: 'khalid@example.com', capacity: 40, costRate: 190, color: '#5F8A00', skills: ['Print', 'Packaging', 'Social'] },
@@ -245,6 +245,11 @@
     { id: 'a6', at: day(-3) + 'T15:40', by: 'p-omar', text: 'Issued MCS-2612 to Darb', projectId: 'pr-mcs-011' }
   ];
 
+  const leaveRequests = [
+    { id: 'lr-1', personId: 'p-nour', type: 'Annual leave', from: day(9), to: day(12), reason: 'Family trip', status: 'pending', createdAt: day(-1) + 'T09:10' },
+    { id: 'lr-2', personId: 'p-khalid', type: 'Training', from: day(14), to: day(14), reason: 'Packaging masterclass', status: 'pending', createdAt: day(0) + 'T08:40' },
+    { id: 'lr-3', personId: 'p-layla', type: 'Sick leave', from: day(-6), to: day(-5), reason: '', status: 'approved', decidedBy: 'p-sara', decidedAt: day(-6) + 'T10:00', createdAt: day(-6) + 'T08:00' }
+  ];
   const extensionRequests = [
     { id: 'er1', projectId: 'pr-mcs-012', by: 'p-khalid', requestedDeadline: day(4), reason: 'Printer dieline arrives Thursday; need two days after.', at: day(-2) + 'T10:00', status: 'pending' }
   ];
@@ -253,5 +258,5 @@
   const fxHistory = []; for (let d = 400; d >= 0; d--) { const dt = new Date(TODAY); dt.setDate(dt.getDate() - d); const iso = dt.toISOString().slice(0, 10); const w = Math.sin(d / 23) * 0.6 + Math.sin(d / 61) * 0.9; fxHistory.push({ date: iso, source: 'demo', rates: { USD: 1, SAR: 3.75, AED: 3.6725, EGP: +(50.2 + w + d * 0.004).toFixed(3), KWD: +(0.3075 + Math.sin(d / 40) * 0.0012).toFixed(5), EUR: +(0.92 + Math.sin(d / 33) * 0.02).toFixed(4), GBP: +(0.79 + Math.sin(d / 29) * 0.015).toFixed(4) } }); }
   const fx = { latest: fxHistory[fxHistory.length - 1], history: fxHistory };
 
-  window.DEMO_DATA = { fx, meta: { label: 'Demo data', generatedFor: iso(TODAY) }, settings, people, brands, projects, timeEntries, submissions, invoices, expenses, transactions, activity, extensionRequests };
+  window.DEMO_DATA = { fx, meta: { label: 'Demo data', generatedFor: iso(TODAY) }, settings, people, brands, projects, timeEntries, submissions, invoices, expenses, transactions, activity, extensionRequests, leaveRequests };
 })();

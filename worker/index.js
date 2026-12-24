@@ -3,7 +3,7 @@
    Email + password login (PBKDF2-SHA256), server-side sessions, role checks on every read and write.
    Roles: ceo | pm | accountant | designer. Designers never receive finance records. */
 
-const COLLECTIONS = ['people', 'brands', 'projects', 'timeEntries', 'submissions', 'invoices', 'expenses', 'transactions', 'activity', 'extensionRequests'];
+const COLLECTIONS = ['people', 'brands', 'projects', 'timeEntries', 'submissions', 'invoices', 'expenses', 'transactions', 'activity', 'extensionRequests', 'leaveRequests'];
 const ROLES = ['ceo', 'pm', 'accountant', 'designer', 'freelancer'];
 const EXTERNAL = r => r === 'designer' || r === 'freelancer';
 const SESSION_DAYS = 30;
@@ -94,6 +94,7 @@ function canRead(c, doc, u, onProject) {
     case 'submissions': case 'extensionRequests': return r === 'ceo' || r === 'pm' || (EXTERNAL(r) && onProject(doc.projectId));
     case 'invoices': case 'transactions': return r === 'ceo' || r === 'accountant';
     case 'expenses': return r === 'ceo' || r === 'accountant' || (r === 'pm' && !!doc.projectId);
+    case 'leaveRequests': return r === 'ceo' || r === 'pm' || r === 'accountant' || doc.personId === u.personId;
     default: return false;
   }
 }
@@ -107,6 +108,7 @@ function canWrite(c, doc, u, onProject, existing) {
     case 'activity': return true;
     case 'invoices': case 'transactions': return r === 'ceo' || r === 'accountant';
     case 'expenses': return r === 'ceo' || r === 'accountant' || r === 'pm';
+    case 'leaveRequests': return r === 'ceo' || r === 'pm' || (doc.personId === u.personId && (!existing || existing.status === 'pending') && ['pending', 'cancelled'].includes(doc.status));
     default: return false;
   }
 }

@@ -73,7 +73,7 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['mso_people','mso_brands','mso_projects','mso_time_entries','mso_submissions','mso_invoices','mso_expenses','mso_transactions','mso_activity','mso_extension_requests']
+  foreach t in array array['mso_people','mso_brands','mso_projects','mso_time_entries','mso_submissions','mso_invoices','mso_expenses','mso_transactions','mso_activity','mso_extension_requests','mso_leave_requests']
   loop
     execute format('create table if not exists public.%I (id text primary key, data jsonb not null default ''{}'', project_id text, person_id text, brand_id text, updated_at timestamptz default now())', t);
     execute format('alter table public.%I enable row level security', t);
@@ -109,6 +109,10 @@ drop policy if exists r on public.mso_submissions; create policy r on public.mso
 drop policy if exists w on public.mso_submissions; create policy w on public.mso_submissions for all to authenticated using (public.mso_role() in ('ceo','pm') or public.mso_on_project(project_id)) with check (public.mso_role() in ('ceo','pm') or public.mso_on_project(project_id));
 drop policy if exists r on public.mso_extension_requests; create policy r on public.mso_extension_requests for select to authenticated using (public.mso_role() in ('ceo','pm') or public.mso_on_project(project_id));
 drop policy if exists w on public.mso_extension_requests; create policy w on public.mso_extension_requests for all to authenticated using (public.mso_role() in ('ceo','pm') or public.mso_on_project(project_id)) with check (public.mso_role() in ('ceo','pm') or public.mso_on_project(project_id));
+
+-- Leave requests: own rows for everyone; managers see and decide all.
+drop policy if exists r on public.mso_leave_requests; create policy r on public.mso_leave_requests for select to authenticated using (public.mso_role() in ('ceo','pm','accountant') or person_id = public.mso_person());
+drop policy if exists w on public.mso_leave_requests; create policy w on public.mso_leave_requests for all to authenticated using (public.mso_role() in ('ceo','pm') or person_id = public.mso_person()) with check (public.mso_role() in ('ceo','pm') or person_id = public.mso_person());
 
 -- Activity: everyone with a role reads and appends.
 drop policy if exists r on public.mso_activity; create policy r on public.mso_activity for select to authenticated using (public.mso_role() is not null);

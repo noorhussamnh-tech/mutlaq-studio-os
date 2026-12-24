@@ -367,6 +367,7 @@
   function quickActions() {
     const role = MSO.role(); const a = [];
     if (['ceo', 'pm'].includes(role)) a.push({ l: 'New project', run: () => MSO.newProject() }, { l: 'New brand / client', run: () => MSO.newBrand && MSO.newBrand() });
+    a.push({ l: 'Request leave', run: () => MSO.requestLeave() });
     if (role !== 'accountant') a.push({ l: 'Log time', run: () => MSO.logTime() }, { l: 'Submit design for review', run: () => MSO.newSubmission && MSO.newSubmission() });
     if (['ceo', 'accountant'].includes(role)) a.push({ l: 'New invoice', run: () => MSO.newInvoice && MSO.newInvoice() }, { l: 'Record expense', run: () => MSO.newExpense && MSO.newExpense() }, { l: 'Add bank transaction', run: () => MSO.newTransaction && MSO.newTransaction() });
     else if (role === 'pm') a.push({ l: 'Record expense', run: () => MSO.newExpense && MSO.newExpense() });
@@ -404,6 +405,23 @@
   MSO.renderTimer = () => { const slot = MSO.shell?.timerSlot; if (!slot) return; clearInterval(tick); slot.innerHTML = ''; if (!timer) return; const p = E.project(timer.projectId); const el = h('button', { class: 'btn sm pink', title: 'Stop timer and log time', onclick: MSO.stopTimer }); const upd = () => { const s = Math.floor((Date.now() - timer.start) / 1000); el.innerHTML = icon('pause', 'sm') + ` <span class="num">${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}</span> <span class="truncate" style="max-width:140px">${esc(p?.code || '')}</span>`; }; upd(); tick = setInterval(upd, 1000); slot.append(el); };
 
   /* ---------- Export helper (CSV to clipboard; downloads are not allowed in hosted previews) ---------- */
+  // Leave: anyone requests their own; Director and PMs approve. Approval writes the person's leave so capacity follows at once.
+  MSO.requestLeave = async function () {
+    const me = MSO.me(); if (!me) return MSO.toast('Your login is not linked to a team record yet.', 'bad');
+    const v = await MSO.prompt('Request leave', [{ k: 'type', label: 'Type', type: 'select', options: E.LEAVE_TYPES.map(x => ({ v: x, l: x })) }, { k: 'from', label: 'First day', type: 'date', required: true }, { k: 'to', label: 'Last day', type: 'date', required: true }, { k: 'reason', label: 'Note for your manager (optional)', type: 'textarea', full: true }], { type: 'Annual leave', from: MSO.addDays(MSO.today(), 7), to: MSO.addDays(MSO.today(), 7) }, { ok: 'Send request' });
+    if (!v) return; if (v.to < v.from) return MSO.toast('Last day is before the first day.', 'bad');
+    const req = await store.upsert('leaveRequests', { personId: me.id, type: v.type, from: v.from, to: v.to, reason: v.reason || '', status: 'pending', createdAt: new Date().toISOString() });
+    store.log(`Requested ${v.type.toLowerCase()} ${fmt.date(v.from)}${v.to !== v.from ? ' → ' + fmt.date(v.to) : ''}`); MSO.toast('Request sent to your manager', 'good'); MSO.rerender(); return req;
+  };
+  MSO.leaveRequestsCard = function () {
+    if (!['ceo', 'pm'].includes(MSO.role())) return null;
+    const list = store.list('leaveRequests').filter(x => x.status === 'pending').sort((a, b) => a.from.localeCompare(b.from)); if (!list.length) return null;
+    const card = h('div', { class: 'card pending-card' }, h('div', { class: 'cardhead' }, h('h3', {}, h('span', { class: 'pill pink', text: String(list.length) }), ' ', list.length === 1 ? 'leave request waiting' : 'leave requests waiting'), h('span', { class: 'muted small', text: 'Approving updates that person\'s capacity immediately.' })));
+    list.forEach(r => { const p = E.person(r.personId); const ov = E.leaveOverlap(r); const days = E.leaveDays(r.from, r.to);
+      card.append(h('div', { class: 'row wrap', style: { padding: '10px 0', borderTop: '1px solid var(--rule)' } }, U.avatar(p || { name: '?' }), h('div', { class: 'grow' }, h('div', { class: 'semi', text: `${p?.name || '—'} · ${r.type}` }), h('div', { class: 'small', text: `${fmt.dateLong(r.from)}${r.to !== r.from ? ' → ' + fmt.dateLong(r.to) : ''} · ${days} working day${days === 1 ? '' : 's'}` }), r.reason ? h('div', { class: 'tiny muted', text: '“' + r.reason + '”' }) : null, ov.others.length || ov.deadlines.length ? h('div', { class: 'tiny', style: { color: 'var(--warn)' } }, ov.others.length ? `Also off then: ${ov.others.join(', ')}. ` : '', ov.deadlines.length ? `Client deadlines in that window: ${ov.deadlines.map(x => x.code).join(', ')}.` : '') : h('div', { class: 'tiny', style: { color: 'var(--good)' } }, 'Nobody else is off; no client deadline in that window.')),
+        h('div', { class: 'row gap-sm' }, h('button', { class: 'btn sm primary', html: icon('check', 'sm') + ' Approve', onclick: async () => { await E.approveLeave(r, MSO.session().personId); MSO.toast('Leave approved', 'good'); MSO.rerender(); } }), h('button', { class: 'btn sm ghost danger', text: 'Decline', onclick: async () => { const v = await MSO.prompt('Decline leave request', [{ k: 'note', label: 'Reason (shown to them)', full: true }], {}, { ok: 'Decline' }); if (!v) return; await E.declineLeave(r, MSO.session().personId, v.note); MSO.toast('Declined'); MSO.rerender(); } })))); });
+    return card;
+  };
   // Pending access requests: one-click approve / decline. Director sees all; PMs see designer requests.
   MSO.pendingRequestsCard = function (opts = {}) {
     if (MSO.auth?.kind !== 'cloudflare' || !['ceo', 'pm'].includes(MSO.role())) return null;

@@ -8,7 +8,7 @@
     const week = E.weekCapacity(me, MSO.weekStart());
     const hour = MSO.now().getHours(); const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
     page.append(MSO.pageHead(`${greet}, ${me.name.split(' ')[0]}`, `${fmt.dateLong(MSO.today())} · ${mine.length} active projects · ${fmt.num(week.remaining)} h free this week`,
-      [h('button', { class: 'btn sm', html: icon('clock', 'sm') + ' ' + esc(t('log_time')), onclick: () => MSO.logTime() }), h('button', { class: 'btn primary sm', html: icon('upload', 'sm') + ' ' + esc(t('submit_review')), onclick: () => MSO.newSubmission() })]));
+      [h('button', { class: 'btn sm', html: icon('calendar', 'sm') + ' Request leave', onclick: () => MSO.requestLeave() }), h('button', { class: 'btn sm', html: icon('clock', 'sm') + ' ' + esc(t('log_time')), onclick: () => MSO.logTime() }), h('button', { class: 'btn primary sm', html: icon('upload', 'sm') + ' ' + esc(t('submit_review')), onclick: () => MSO.newSubmission() })]));
 
     // Today's priorities: ranked by risk score, deadline proximity, pending revisions
     const prios = mine.map(p => { let score = p.c.risk.score; if (p.c.daysLeft <= 2) score += 30; if (subs.some(s => s.projectId === p.id && s.status === 'revisions')) score += 25; if (p.stage === 'Revisions') score += 20; return { p, score }; }).sort((a, b) => b.score - a.score).slice(0, 5);
@@ -40,6 +40,12 @@
     // Approved & completed
     const approved = subs.filter(s => s.status === 'approved');
     right.append(U.card('Approved designs', h('div', { class: 'gallery', style: { gridTemplateColumns: 'repeat(auto-fill,minmax(110px,1fr))' } }, ...approved.slice(0, 6).map(s => MSO.submissionCard(s, true))), h('p', { class: 'note', text: `${approved.length} approved · ${mine.flatMap(p => p.deliverables).filter(d => d.done).length} deliverables completed across active projects` })));
+    // My leave: requests and their status
+    const myLeave = store.list('leaveRequests').filter(x => x.personId === myId).sort((a, b) => b.from.localeCompare(a.from));
+    const usedDays = myLeave.filter(x => x.status === 'approved' && x.type === 'Annual leave' && x.from.startsWith(MSO.today().slice(0, 4))).reduce((a, x) => a + E.leaveDays(x.from, x.to), 0);
+    const lc = U.card('My leave', null, h('span', { class: 'muted small', text: usedDays + ' annual leave day' + (usedDays === 1 ? '' : 's') + ' approved this year' }));
+    myLeave.slice(0, 6).forEach(x => lc.append(h('div', { class: 'row small', style: { padding: '7px 0', borderTop: '1px solid var(--rule)' } }, h('span', { class: 'pill ' + ({ pending: 'warn', approved: 'good', declined: 'bad', cancelled: '' }[x.status]), text: x.status }), h('span', { class: 'grow' }, h('b', { text: x.type }), ' · ' + fmt.date(x.from) + (x.to !== x.from ? ' → ' + fmt.date(x.to) : ''), x.note ? h('span', { class: 'muted', text: ' · ' + x.note }) : null), x.status === 'pending' || (x.status === 'approved' && x.from > MSO.today()) ? h('button', { class: 'btn xs ghost', text: x.status === 'pending' ? 'Withdraw' : 'Cancel', onclick: async () => { if (await MSO.confirm('Cancel this leave?', { ok: 'Yes, cancel' })) { await E.cancelLeave(x); MSO.rerender(); } } }) : null)));
+    if (!myLeave.length) lc.append(U.empty('No leave requested yet.')); lc.append(h('button', { class: 'btn sm mt-sm', html: icon('calendar', 'sm') + ' Request leave', onclick: () => MSO.requestLeave() })); right.append(lc);
     // Personal calendar (next 14 days)
     const evs = []; mine.forEach(p => { evs.push({ date: p.internalDeadline, label: p.code + ' internal', p }); evs.push({ date: p.clientDeadline, label: p.code + ' client', cls: 'client', p }); }); (me.leave || []).forEach(l => { for (let d = l.from; d <= l.to; d = MSO.addDays(d, 1)) evs.push({ date: d, label: l.type, cls: 'leave' }); });
     right.append(U.card('My calendar', MSO.monthCalendar(evs, { onEvent: ev => ev.p && MSO.openProject(ev.p.id) })));
