@@ -46,6 +46,7 @@ window.MSO_CONFIG = {
 Or, on GitHub Pages, add repository secrets `SUPABASE_URL` and `SUPABASE_ANON_KEY`; the workflow writes `config.js` at deploy time so the keys are never committed.
 
 ### 3. Host
+* **Vercel (recommended)**: [Import this repository into Vercel](https://vercel.com/new/import?s=https://github.com/noorhussamnh-tech/mutlaq-studio-os), keep the detected settings (framework *Other*, no build step) and deploy. Every push to `main` redeploys. Settings are in `vercel.json`.
 * **GitHub Pages**: push to `main`; `.github/workflows/pages.yml` builds and enables Pages automatically. URL: `https://<user>.github.io/<repo>/`.
 * **Vercel / Netlify / any static host**: upload the folder as-is.
 
