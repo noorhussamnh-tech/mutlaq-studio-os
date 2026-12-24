@@ -14,7 +14,7 @@
 
   /* ---------- theme ---------- */
   let theme = 'system'; try { theme = localStorage.getItem('mso.theme') || 'system'; } catch (e) {}
-  MSO.setTheme = (v) => { theme = v; try { localStorage.setItem('mso.theme', v); } catch (e) {} if (v === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', v); const lg = document.getElementById('kijamii-logo'); if (lg) lg.src = MSO.isDark() ? 'assets/kijamii-white.png' : 'assets/kijamii-black.png'; };
+  MSO.setTheme = (v) => { theme = v; try { localStorage.setItem('mso.theme', v); } catch (e) {} if (v === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', v); };
   MSO.theme = () => theme;
   MSO.isDark = () => theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
 
@@ -218,7 +218,7 @@
     root.append(h('div', { class: 'auth' }, authArt(), h('div', { class: 'panel' }, h('div', { class: 'box' }, h('h2', { text: 'Account pending approval' }), h('p', { class: 'muted' }, `You are signed in as ${email}. A studio administrator needs to assign your role before you can enter. The first person to sign up becomes the Studio Director automatically.`), h('button', { class: 'btn', text: t('sign_out'), onclick: async () => { await MSO.auth.signOut(); location.reload(); } })))));
   }
   function authArt() {
-    return h('div', { class: 'art' }, h('div', {}, h('div', { class: 'row', style: { gap: '12px' } }, h('span', { class: 'mark', style: { width: '40px', height: '40px', borderRadius: '12px', background: 'linear-gradient(135deg,#345CFF,#E6009D)', display: 'grid', placeItems: 'center', fontWeight: '800', color: '#fff' }, text: 'M' }), h('div', {}, h('div', { style: { fontWeight: '800', fontSize: '17px', letterSpacing: '-.03em' }, text: 'Mutlaq Studio OS' }), h('div', { class: 'poweredby' }, 'Powered by', h('img', { src: 'assets/kijamii-white.png', alt: 'Kijamii' }))))),
+    return h('div', { class: 'art' }, h('div', {}, h('div', { class: 'row', style: { gap: '12px' } }, h('span', { class: 'mark', style: { width: '40px', height: '40px', borderRadius: '12px', background: 'linear-gradient(135deg,#345CFF,#E6009D)', display: 'grid', placeItems: 'center', fontWeight: '800', color: '#fff' }, text: 'M' }), h('div', {}, h('div', { style: { fontWeight: '800', fontSize: '17px', letterSpacing: '-.03em' }, text: 'Mutlaq Studio OS' }), h('div', { class: 'poweredby', text: 'Creative Operations & BI' })))),
       h('div', {}, h('h1', { text: 'Plan. Predict. Enable.' }), h('p', { text: 'One source of truth for creative production, client servicing, resourcing, invoicing and cash flow. Built for a studio, not a corporation.' }), h('div', { class: 'mantra' }, h('span', { text: 'PLAN' }), h('span', { text: 'PREDICT' }), h('span', { text: 'ENABLE' }))),
       h('div', { class: 'tiny', style: { color: 'rgba(255,255,255,.5)' }, text: 'Creative Operations & Business Intelligence Platform' }));
   }
@@ -237,7 +237,7 @@
       if (MSO.auth.google) box.append(h('button', { class: 'btn', html: icon('mail') + ' Continue with Google (adds Gmail access)', onclick: () => MSO.auth.googleSignIn() }));
       if (CFG.ALLOW_DEMO) box.append(h('div', { class: 'divider' }), h('button', { class: 'btn ghost small', text: 'Explore the demo workspace instead', onclick: async () => { MSO.sb = null; MSO.auth = null; await store.init(MSO.DemoAdapter()); renderAuth(); } }));
     } else {
-      const roles = [['ceo', 'Mutlaq Al-Harbi', 'Studio command center, finance and BI'], ['pm', 'Sara Al-Dossary', 'Pipeline, review, resourcing'], ['accountant', 'Omar Fathy', 'Invoices, receivables, cash flow'], ['designer', 'Layla Haddad', 'My workspace, briefs, submissions']];
+      const roles = [['ceo', 'Raghda', 'Studio command center, finance and BI'], ['pm', 'Sara Al-Dossary', 'Pipeline, review, resourcing'], ['accountant', 'Omar Fathy', 'Invoices, receivables, cash flow'], ['designer', 'Layla Haddad', 'My workspace, briefs, submissions']];
       box.append(h('div', {}, h('h2', { text: 'Demo workspace' }), h('p', { class: 'muted small', text: t('enter_demo') + ':' })),
         h('div', { class: 'roles' }, ...roles.map(([role, name, sub]) => { const p = store.list('people').find(x => x.name === name); return h('button', { onclick: () => { setSession({ personId: p.id, role, name: p.name, email: p.email, source: 'demo' }); renderShell(); } }, U.avatar(p), h('div', {}, h('div', { class: 'rt', text: name + ' · ' + t('role_' + role) }), h('div', { class: 'rs', text: sub }))); })),
         h('p', { class: 'tiny muted', text: 'Illustrative data. The deployed site signs people in with email and password and keeps real studio records in its own database.' }));
@@ -256,9 +256,8 @@
     const root = document.getElementById('root'); root.innerHTML = '';
     const role = MSO.role(); const me = MSO.me();
     const app = h('div', { class: 'app' + (collapsed ? ' collapsed' : '') }); app.id = 'app';
-    const logo = () => MSO.isDark() ? 'assets/kijamii-white.png' : 'assets/kijamii-black.png';
     const nav = h('nav', { class: 'nav' });
-    const brand = h('div', { class: 'brand' }, h('div', { class: 'mark', text: 'M' }), h('div', { class: 'grow' }, h('div', { class: 'name', text: t('app') }), h('div', { class: 'sub' }, t('powered').replace('Kijamii', '').replace('كيجامي', '').trim(), h('img', { src: logo(), alt: 'Kijamii', id: 'kijamii-logo' }))));
+    const brand = h('div', { class: 'brand' }, h('div', { class: 'mark', text: 'M' }), h('div', { class: 'grow' }, h('div', { class: 'name', text: t('app') }), h('div', { class: 'sub', text: t('tagline') })));
     const rail = h('aside', { class: 'rail' }, brand, nav, h('div', { class: 'rail-foot' },
       h('button', { class: 'nav-collapse iconbtn', title: 'Collapse', html: icon('menu'), onclick: () => { collapsed = !collapsed; app.classList.toggle('collapsed', collapsed); try { localStorage.setItem('mso.rail', collapsed ? '1' : '0'); } catch (e) {} } }),
       h('div', { class: 'user', onclick: () => userMenu() }, U.avatar(me), h('div', { class: 'txt grow truncate' }, h('div', { class: 'semi small truncate', text: me?.name || store.state.session.name }), h('div', { class: 'tiny muted truncate', text: t('role_' + role) })))));

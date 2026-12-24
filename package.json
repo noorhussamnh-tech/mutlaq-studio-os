@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "version": "1.0.0",
-  "description": "Mutlaq Studio OS — Creative Operations & Business Intelligence Platform. Powered by Kijamii.",
+  "description": "Mutlaq Studio OS — Creative Operations & Business Intelligence Platform.",
   "scripts": {
     "dev": "wrangler dev",
     "db:create": "wrangler d1 create mutlaq-studio-os",

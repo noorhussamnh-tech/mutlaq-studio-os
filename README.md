@@ -1,6 +1,6 @@
 # Mutlaq Studio OS
 
-**Creative Operations & Business Intelligence Platform · Powered by Kijamii**
+**Creative Operations & Business Intelligence Platform**
 *Plan. Predict. Enable.*
 
 A project-management and business-intelligence workspace for a small creative studio (director, project manager, accountant, designers). One static web app, no build step, with a pluggable backend:
@@ -99,7 +99,6 @@ worker/index.js     Cloudflare Worker: static site + /api (auth, sessions, role 
 migrations/         D1 schema
 wrangler.toml       Cloudflare config (set your D1 database_id)
 supabase/schema.sql alternative backend: tables, roles, RLS, storage
-assets/             Kijamii logo (official files)
 ```
 
 ## Business logic worth knowing

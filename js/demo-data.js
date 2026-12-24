@@ -36,7 +36,7 @@
   };
 
   const people = [
-    { id: 'p-mutlaq', name: 'Mutlaq Al-Harbi', nameAr: 'مطلق الحربي', role: 'ceo', title: 'CEO / Studio Director', email: 'mutlaq@example.com', capacity: 20, costRate: 420, color: '#345CFF', skills: ['Direction', 'Strategy'] },
+    { id: 'p-mutlaq', name: 'Raghda', nameAr: 'رغدة', role: 'ceo', title: 'CEO / Studio Director', email: 'raghda@example.com', capacity: 20, costRate: 420, color: '#345CFF', skills: ['Direction', 'Strategy'] },
     { id: 'p-sara', name: 'Sara Al-Dossary', nameAr: 'سارة الدوسري', role: 'pm', title: 'Project Manager', email: 'sara@example.com', capacity: 40, costRate: 260, color: '#E6009D', skills: ['Delivery', 'Client servicing'] },
     { id: 'p-omar', name: 'Omar Fathy', nameAr: 'عمر فتحي', role: 'accountant', title: 'Accountant', email: 'omar@example.com', capacity: 40, costRate: 210, color: '#5F8A00', skills: ['Invoicing', 'Reconciliation'] },
     { id: 'p-layla', name: 'Layla Haddad', nameAr: 'ليلى حداد', role: 'designer', title: 'Senior Art Director', email: 'layla@example.com', capacity: 40, costRate: 240, color: '#C5F542', skills: ['Branding', 'Campaign', 'KV'] },

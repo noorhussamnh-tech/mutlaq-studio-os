@@ -7,7 +7,7 @@
   /* ---------- i18n ---------- */
   const DICT = {
     en: {
-      app: 'Mutlaq Studio OS', powered: 'Powered by Kijamii', demo: 'Demo data', search: 'Search projects, brands, invoices…', quick: 'Quick create',
+      app: 'Mutlaq Studio OS', tagline: 'Creative Operations & BI', demo: 'Demo data', search: 'Search projects, brands, invoices…', quick: 'Quick create',
       approve: 'Approve', reject: 'Reject', request_changes: 'Request changes', compare: 'Compare', comment: 'Comment', internal: 'Internal', client: 'Client', weekly: 'Weekly', monthly: 'Monthly', invoices: 'Invoices', receivables: 'Receivables', expenses: 'Expenses', cashflow: 'Cash flow', transactions: 'Transactions', record_payment: 'Record payment', send_reminder: 'Send reminder', payment_history: 'Payment history', nav_overview: 'Studio Overview', nav_pipeline: 'Project Pipeline', nav_workspace: 'My Workspace', nav_review: 'Creative Review', nav_brands: 'Brands & Markets', nav_resources: 'Resource Planning', nav_calendar: 'Calendar', nav_finance: 'Finance', nav_bi: 'Business Intelligence', nav_integrations: 'Integrations', nav_settings: 'Settings',
       role_ceo: 'CEO / Studio Director', role_pm: 'Project Manager', role_accountant: 'Accountant', role_designer: 'Designer',
       attention: 'Management attention', why: 'Why', action: 'Suggested action', all_clear: 'Nothing needs attention right now.',
@@ -22,7 +22,7 @@
       no_access: 'This area is not part of your role.', empty: 'Nothing here yet.'
     },
     ar: {
-      app: 'نظام استوديو مطلق', powered: 'بدعم من كيجامي', demo: 'بيانات تجريبية', search: 'ابحث في المشاريع والعلامات والفواتير…', quick: 'إنشاء سريع',
+      app: 'نظام استوديو مطلق', tagline: 'العمليات الإبداعية وذكاء الأعمال', demo: 'بيانات تجريبية', search: 'ابحث في المشاريع والعلامات والفواتير…', quick: 'إنشاء سريع',
       approve: 'اعتماد', reject: 'رفض', request_changes: 'طلب تعديلات', compare: 'مقارنة', comment: 'تعليق', internal: 'داخلي', client: 'العميل', weekly: 'أسبوعي', monthly: 'شهري', invoices: 'الفواتير', receivables: 'الذمم المدينة', expenses: 'المصروفات', cashflow: 'التدفق النقدي', transactions: 'الحركات البنكية', record_payment: 'تسجيل دفعة', send_reminder: 'إرسال تذكير', payment_history: 'سجل الدفعات', nav_overview: 'نظرة عامة', nav_pipeline: 'خط المشاريع', nav_workspace: 'مساحتي', nav_review: 'المراجعة الإبداعية', nav_brands: 'العلامات والأسواق', nav_resources: 'تخطيط الموارد', nav_calendar: 'التقويم', nav_finance: 'المالية', nav_bi: 'ذكاء الأعمال', nav_integrations: 'التكاملات', nav_settings: 'الإعدادات',
       role_ceo: 'الرئيس التنفيذي', role_pm: 'مدير المشاريع', role_accountant: 'المحاسب', role_designer: 'مصمم',
       attention: 'يحتاج انتباه الإدارة', why: 'السبب', action: 'إجراء مقترح', all_clear: 'لا يوجد ما يستدعي الانتباه الآن.',
