@@ -226,7 +226,7 @@
   E.laborCost = (projectId) => store.list('timeEntries').filter(t => t.projectId === projectId).reduce((a, t) => a + t.hours * ((E.person(t.personId) || {}).costRate || 190), 0);
   E.directCost = (projectId) => store.list('expenses').filter(e => e.projectId === projectId && e.status !== 'rejected').reduce((a, e) => a + E.fx(e.amount, e.currency, e.date), 0);
   E.projectRevenueBase = p => { const b = E.brand(p.brandId); return E.fx(p.contractedRevenue || 0, b?.currency || E.base(), p.startDate); };
-  E.computeProject = function (p) {
+  E.computeProject = function (p, { realistic } = {}) {
     const tp = E.taskProgress(p.id); if (tp != null) p = Object.assign({}, p, { progress: tp });
     const actual = E.hoursFor(p.id);
     const cost = E.laborCost(p.id) + E.directCost(p.id);
@@ -236,7 +236,9 @@
     const today = MSO.today();
     const daysLeft = MSO.daysBetween(today, p.clientDeadline); const wdLeft = p.clientDeadline >= today ? MSO.workingDays(today, p.clientDeadline) : 0;
     const assigned = (p.designerIds || []).map(E.person).filter(Boolean);
-    const dailyCapacity = assigned.reduce((a, d) => a + (d.capacity || 40) / 5 * 0.6, 0) || 4; // 60% of a day is realistic focused output per person
+    const nominalDaily = assigned.reduce((a, d) => a + (d.capacity || 40) / 5 * E.FOCUS, 0) || 4; // 60% of a day is realistic focused output per person
+    let spareByPerson = null, dailyCapacity = nominalDaily;
+    if (realistic && wdLeft > 0) { spareByPerson = assigned.map(d => Object.assign({ person: d }, E.spareCapacity(d, today, p.clientDeadline, p.id))); dailyCapacity = spareByPerson.reduce((a, x) => a + x.spare, 0) / wdLeft; }
     const needPerDay = wdLeft > 0 ? remainingHours / wdLeft : remainingHours;
     const deps = (p.dependencies || []).map(E.project).filter(Boolean);
     const blockedDeps = deps.filter(d => E.isOpen(d) && (d.progress || 0) < 90);
@@ -258,7 +260,7 @@
     }
     score = Math.min(100, score);
     const level = score >= 60 ? 'critical' : score >= 35 ? 'high' : score >= 15 ? 'medium' : 'low';
-    return { actual, cost, revenue, profit, margin, remainingHours, daysLeft, wdLeft, needPerDay, dailyCapacity, blockedDeps, awaiting, risk: { score, level, reasons } };
+    return { actual, cost, revenue, profit, margin, remainingHours, daysLeft, wdLeft, needPerDay, dailyCapacity, nominalDaily, spareByPerson, blockedDeps, awaiting, risk: { score, level, reasons } };
   };
   E.projectsComputed = () => store.list('projects').map(p => Object.assign({}, p, { c: E.computeProject(p) }));
 
@@ -286,6 +288,22 @@
       const h = share / weeksLeft; allocated += h; allocations.push({ project: p, hours: h });
     }
     return { available, actual, billable, nonBillable: actual - billable, allocated, allocations, days, utilization: available ? actual / available * 100 : 0, load: available ? allocated / available * 100 : 0, remaining: Math.max(0, available - Math.max(actual, allocated)) };
+  };
+  // Spare capacity for one person between two dates: working hours left (minus leave and holidays), at the 60% focus factor,
+  // minus what their other open projects still need from them in that window. This is what a what-if should count on, not nominal capacity.
+  E.FOCUS = 0.6;
+  E.spareCapacity = function (person, from, to, excludeProjectId) {
+    const ww = S().settings?.workweek || { days: [0, 1, 2, 3, 4], hoursPerDay: 8 }; const perDay = (person.capacity || 40) / ww.days.length;
+    let workDays = 0, leaveDays = 0; for (let d = from; d <= to; d = MSO.addDays(d, 1)) { const dow = new Date(d + 'T12:00:00').getDay(); if (!ww.days.includes(dow) || (S().settings?.holidays || []).some(h => h.date === d)) continue; if ((person.leave || []).some(l => d >= l.from && d <= l.to)) { leaveDays++; continue; } workDays++; }
+    const available = workDays * perDay * E.FOCUS; let committed = 0; const onOthers = [];
+    for (const p of store.list('projects')) {
+      if (p.id === excludeProjectId || !E.isOpen(p) || !(p.designerIds || []).includes(person.id)) continue;
+      const c = E.computeProject(p); const share = c.remainingHours / Math.max(1, p.designerIds.length);
+      const start = p.startDate > MSO.today() ? p.startDate : MSO.today(); const end = p.clientDeadline > start ? p.clientDeadline : start;
+      const total = Math.max(1, MSO.workingDays(start, end)); const oStart = from > start ? from : start; const oEnd = to < end ? to : end; if (oEnd < oStart) continue;
+      const inWindow = share * Math.min(1, MSO.workingDays(oStart, oEnd) / total); committed += inWindow; onOthers.push({ project: p, hours: inWindow });
+    }
+    return { workDays, leaveDays, available, committed, spare: Math.max(0, available - committed), onOthers: onOthers.sort((a, b) => b.hours - a.hours) };
   };
   E.teamCapacity = (weekStart) => store.list('people').filter(p => p.role !== 'accountant').map(p => Object.assign({ person: p }, E.weekCapacity(p, weekStart)));
 
