@@ -310,3 +310,14 @@ html[lang="ar"] h3,html[lang="ar"] .tile .k{font-family:var(--font-head-ar)} .ti
 .hbars .hb{border-radius:999px}.hbars .ht{border-radius:999px;background:color-mix(in oklab,var(--sunk) 80%,transparent)}
 .prog{border-radius:999px}.segbar{border-radius:999px;height:12px}
 .grid .card.wide{grid-column:1 / -1}
+
+/* chart labels live in HTML so their size does not scale with the drawing */
+.chartwrap .plot{position:relative}.chartwrap .plot svg{display:block;width:100%;height:var(--h,220px)}
+.chartwrap .lbl{position:absolute;font-size:11px;line-height:1;color:var(--ink-faint);white-space:nowrap;pointer-events:none;font-family:var(--font)}
+.chartwrap .lbl.y{transform:translate(-100%,-50%);font-family:var(--mono);font-variant-numeric:tabular-nums}
+.chartwrap .lbl.x{transform:translate(-50%,-100%)}.chartwrap .lbl.x.first{transform:translate(0,-100%)}.chartwrap .lbl.x.last{transform:translate(-100%,-100%)}
+.chartwrap .lbl.end{transform:translate(0,-50%);font-weight:700;font-size:11.5px}
+.chart.smooth .xm{r:4}
+.chartwrap .dot{position:absolute;width:8px;height:8px;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+.chartwrap .xh{position:absolute;inset:0;pointer-events:none;transition:opacity .12s}.chartwrap .xline{position:absolute;width:0;border-left:1px dashed var(--ink-faint);transform:translateX(-.5px)}
+.chartwrap .xm{position:absolute;width:11px;height:11px;border-radius:50%;background:var(--surface);border:2.5px solid;transform:translate(-50%,-50%);box-sizing:border-box}

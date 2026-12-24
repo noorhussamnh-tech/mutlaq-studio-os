@@ -460,41 +460,42 @@
     const W = 720, H = height, padL = 56, padR = 96, padT = 18, padB = 28; const n = labels.length; const id = 'ch' + (++chartSeq);
     const all = series.flatMap(sr => sr.values); const maxV = niceMax(Math.max(...all, 0) * 1.08); const minV = Math.min(0, ...all);
     const x = i => padL + (W - padL - padR) * (n > 1 ? i / (n - 1) : 0.5); const y = v => padT + (H - padT - padB) * (1 - (v - minV) / (maxV - minV || 1));
-    let s = `<svg viewBox="0 0 ${W} ${H}" class="chart smooth" role="img" aria-label="${esc(opts.label || 'chart')}"><defs>`;
+    let s = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="chart smooth" role="img" aria-label="${esc(opts.label || 'chart')}"><defs>`;
     series.forEach((sr, k) => { const col = sr.color || SER[k % 3]; s += `<linearGradient id="${id}g${k}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient>`; });
     s += '</defs>';
+    const lbls = []; const px = v => (v / W * 100).toFixed(2) + '%', py = v => (v / H * 100).toFixed(2) + '%';
     // quiet y labels (no lines) and a baseline
-    [0, 0.5, 1].forEach(t => { const v = minV + (maxV - minV) * t; s += `<text x="${padL - 8}" y="${y(v) + 4}" text-anchor="end" class="ax quiet">${esc(fmtV(v))}</text>`; });
-    s += `<line x1="${padL}" x2="${W - padR}" y1="${y(0)}" y2="${y(0)}" class="baseline"/>`;
+    [0, 0.5, 1].forEach(t => { const v = minV + (maxV - minV) * t; lbls.push(`<span class="lbl y" style="left:${px(padL - 8)};top:${py(y(v))}">${esc(fmtV(v))}</span>`); });
+    s += `<line x1="${padL}" x2="${W - padR}" y1="${y(0)}" y2="${y(0)}" class="baseline" vector-effect="non-scaling-stroke"/>`;
     series.forEach((sr, k) => { const col = sr.color || SER[k % 3]; const pts = sr.values.map((v, i) => [x(i), y(v)]); const path = C.smoothPath(pts);
       if (area && k === 0) s += `<path d="${path} L${x(n - 1)},${y(Math.max(0, minV))} L${x(0)},${y(Math.max(0, minV))}Z" fill="url(#${id}g${k})"/>`;
-      s += `<path d="${path}" fill="none" stroke="${col}" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"${sr.dashed ? ' stroke-dasharray="6 5"' : ''}/>`;
-      const last = pts[pts.length - 1]; s += `<circle cx="${last[0]}" cy="${last[1]}" r="3.5" fill="${col}"/>`; });
+      s += `<path d="${path}" fill="none" stroke="${col}" stroke-width="2.25" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"${sr.dashed ? ' stroke-dasharray="6 5"' : ''}/>`;
+      const last = pts[pts.length - 1]; lbls.push(`<span class="dot" style="left:${px(last[0])};top:${py(last[1])};background:${col}"></span>`); });
     // direct end labels, nudged apart
     const ends = series.map((sr, k) => ({ k, yv: y(sr.values[sr.values.length - 1]), name: sr.name, col: sr.color || SER[k % 3] })).sort((a, b) => a.yv - b.yv);
     for (let i = 1; i < ends.length; i++) if (ends[i].yv - ends[i - 1].yv < 14) ends[i].yv = ends[i - 1].yv + 14;
-    ends.forEach(e => { s += `<text x="${W - padR + 10}" y="${e.yv + 4}" class="endlabel" fill="${e.col}">${esc(e.name)}</text>`; });
-    labels.forEach((l, i) => { if (n <= 8 || i % Math.ceil(n / 8) === 0 || i === n - 1) s += `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}" class="ax">${esc(l)}</text>`; });
+    ends.forEach(e => { lbls.push(`<span class="lbl end" style="left:${px(W - padR + 10)};top:${py(e.yv)};color:${e.col}">${esc(e.name)}</span>`); });
+    labels.forEach((l, i) => { if (n <= 8 || i % Math.ceil(n / 8) === 0 || i === n - 1) lbls.push(`<span class="lbl x ${i === 0 ? 'first' : i === n - 1 ? 'last' : ''}" style="left:${px(x(i))};top:${py(H - 4)}">${esc(l)}</span>`); });
     // crosshair + hover markers
-    s += `<g class="xh" style="opacity:0"><line class="xline" y1="${padT}" y2="${H - padB}" x1="0" x2="0"/>${series.map((sr, k) => `<circle class="xm" data-k="${k}" r="5" fill="var(--surface)" stroke="${sr.color || SER[k % 3]}" stroke-width="2.5"/>`).join('')}</g>`;
+    lbls.push(`<div class="xh" style="opacity:0"><i class="xline" style="top:${py(padT)};height:${((H - padT - padB) / H * 100).toFixed(2)}%"></i>${series.map((sr, k) => `<i class="xm" data-k="${k}" style="border-color:${sr.color || SER[k % 3]}"></i>`).join('')}</div>`);
     s += `<rect class="hit" x="${padL}" y="0" width="${W - padL - padR}" height="${H}" fill="transparent"/>`;
     s += '</svg>';
     const data = { labels, series: series.map((sr, k) => ({ name: sr.name, values: sr.values, color: sr.color || SER[k % 3] })), geom: { padL, padR, W, H, padT, padB, maxV, minV } };
     const legend = series.length > 1 ? `<div class="legend">${series.map((sr, k) => `<span><i class="sw" style="background:${sr.color || SER[k % 3]}"></i>${esc(sr.name)}</span>`).join('')}</div>` : '';
-    return `<div class="chartwrap interactive" data-chart='${esc(JSON.stringify(data)).replace(/'/g, '&#39;')}' data-fmt="${opts.fmtKind || (fmtV === undefined ? 'money' : '')}">${s}${legend}</div>`;
+    return `<div class="chartwrap interactive" data-chart='${esc(JSON.stringify(data)).replace(/'/g, '&#39;')}' data-fmt="${opts.fmtKind || (fmtV === undefined ? 'money' : '')}"><div class="plot" style="--h:${H}px">${s}${lbls.join('')}</div>${legend}</div>`;
   };
   // Hover behaviour for every interactive chart on the page (event delegation; charts are plain HTML strings).
   document.addEventListener('mousemove', e => {
     const wrap = e.target.closest && e.target.closest('.chartwrap.interactive'); document.querySelectorAll('.chartwrap.interactive.hover').forEach(w => { if (w !== wrap) { w.classList.remove('hover'); const g = w.querySelector('.xh'); if (g) g.style.opacity = 0; const t = w.querySelector('.ctip'); if (t) t.style.opacity = 0; } });
     if (!wrap) return; let data; try { data = JSON.parse(wrap.dataset.chart); } catch (err) { return; }
-    const svg = wrap.querySelector('svg'); const r = svg.getBoundingClientRect(); const { padL, padR, W, H, padT, padB, maxV, minV } = data.geom; const n = data.labels.length;
+    const svg = wrap.querySelector('svg'); const r = svg.getBoundingClientRect(); const plot = wrap.querySelector('.plot'); const { padL, padR, W, H, padT, padB, maxV, minV } = data.geom; const n = data.labels.length;
     const px = (e.clientX - r.left) / r.width * W; if (px < padL - 10 || px > W - padR + 10) return;
     const i = Math.max(0, Math.min(n - 1, Math.round((px - padL) / ((W - padL - padR) / Math.max(1, n - 1)))));
     const x = padL + (W - padL - padR) * (n > 1 ? i / (n - 1) : 0.5); const y = v => padT + (H - padT - padB) * (1 - (v - minV) / (maxV - minV || 1));
-    wrap.classList.add('hover'); const g = svg.querySelector('.xh'); g.style.opacity = 1; g.querySelector('.xline').setAttribute('x1', x); g.querySelector('.xline').setAttribute('x2', x);
-    g.querySelectorAll('.xm').forEach(c => { const k = +c.dataset.k; c.setAttribute('cx', x); c.setAttribute('cy', y(data.series[k].values[i])); });
+    wrap.classList.add('hover'); const g = wrap.querySelector('.xh'); g.style.opacity = 1; g.querySelector('.xline').style.left = (x / W * 100) + '%';
+    g.querySelectorAll('.xm').forEach(c => { const k = +c.dataset.k; c.style.left = (x / W * 100) + '%'; c.style.top = (y(data.series[k].values[i]) / H * 100) + '%'; });
     const fmtKind = wrap.dataset.fmt; const fv = v => fmtKind === 'hours' ? fmt.num(v, 1) + ' h' : fmtKind === 'num' ? fmt.num(v) : fmt.money(v, null, { compact: true });
-    const tip = C.tooltip(wrap); tip.show(x / W * r.width, 8, `<b>${esc(data.labels[i])}</b>${data.series.map(sr => `<div><i class="sw" style="background:${sr.color}"></i>${esc(sr.name)} <b>${esc(fv(sr.values[i]))}</b></div>`).join('')}`);
+    const tip = C.tooltip(plot || wrap); tip.show(x / W * r.width, 8, `<b>${esc(data.labels[i])}</b>${data.series.map(sr => `<div><i class="sw" style="background:${sr.color}"></i>${esc(sr.name)} <b>${esc(fv(sr.values[i]))}</b></div>`).join('')}`);
   });
   document.addEventListener('mouseleave', e => { if (e.target && e.target.classList && e.target.classList.contains('chartwrap')) { e.target.classList.remove('hover'); const g = e.target.querySelector('.xh'); if (g) g.style.opacity = 0; const t = e.target.querySelector('.ctip'); if (t) t.style.opacity = 0; } }, true);
   // Horizontal ranked bars: rows [{label, value, sub, color, pct}]
