@@ -149,7 +149,7 @@
       try { const db = await Promise.race([window.claude.use('db'), new Promise(r => setTimeout(() => r(null), 8000))]); if (db) { MSO.artifactDb = db; const adapter = MSO.ArtifactAdapter(db); const data = await adapter.loadAll(); if (data.projects && data.projects.length) { await store.init({ mode: 'artifact', loadAll: async () => data, save: adapter.save, remove: adapter.remove, saveSettings: adapter.saveSettings }); } } } catch (e) { console.warn('artifact db unavailable', e); }
     }
     // 2. Cloudflare Worker API on this host (or API_URL)?
-    if (!store.state.ready && ['auto', 'cloudflare'].includes(CFG.BACKEND || 'auto') && !(CFG.BACKEND === 'auto' && CFG.SUPABASE_URL)) {
+    if (!store.state.ready && ['auto', 'cloudflare'].includes(CFG.BACKEND || 'auto') && !(CFG.BACKEND === 'auto' && CFG.SUPABASE_URL) && (location.protocol !== 'file:' || CFG.API_URL)) {
       try { const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 3000); const r = await fetch((CFG.API_URL || '') + '/api/health', { signal: ctl.signal, credentials: 'include' }); clearTimeout(tm); if (r.ok && (await r.json()).ok) { MSO.auth = cloudflareAuth(); await bootCloudflare(); return; } } catch (e) { if (CFG.BACKEND === 'cloudflare') { renderAuth('The studio API is not reachable right now.'); return; } }
     }
     // 2b. Supabase site?
