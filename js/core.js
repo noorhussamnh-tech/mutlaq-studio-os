@@ -16,7 +16,7 @@
       sign_in: 'Sign in', sign_out: 'Sign out', email: 'Email', password: 'Password', signing_in: 'Signing in…', enter_demo: 'Explore the demo workspace as',
       light: 'Light', dark: 'Dark', system: 'System', lang: 'العربية',
       today: 'Today', week: 'This week', month: 'This month', quarter: 'Quarter', year: 'Year',
-      kanban: 'Kanban', table: 'Table', timeline: 'Timeline', calendar: 'Calendar', by_brand: 'By brand', by_region: 'By region', by_designer: 'By designer',
+      kanban: 'Board', table: 'Table', timeline: 'Timeline', calendar: 'Calendar', by_brand: 'By brand', by_region: 'By region', by_designer: 'By designer',
       deadline_internal: 'Internal deadline', deadline_client: 'Client deadline', hours: 'h', est: 'Est.', actual: 'Actual', budget: 'Budget', cost: 'Cost', revenue: 'Revenue', profit: 'Profit', risk: 'Risk', low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical',
       none: 'None', notes: 'Notes', brief: 'Brief', deliverables: 'Deliverables', dependencies: 'Dependencies', feedback: 'Feedback', versions: 'Versions', timer: 'Timer', log_time: 'Log time', blocker: 'Flag a blocker', extension: 'Request extension', submit_review: 'Submit for review',
       no_access: 'This area is not part of your role.', empty: 'Nothing here yet.'

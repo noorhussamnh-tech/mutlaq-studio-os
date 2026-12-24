@@ -19,6 +19,7 @@
       h('button', { class: 'chip' + (filters.open ? ' on' : ''), text: 'Open only', onclick: () => { filters.open = !filters.open; MSO.rerender(); } })));
     page.append(bar);
     const rows = filtered();
+    if (!store.list('projects').length) { page.append(h('div', { class: 'card', style: { textAlign: 'center', padding: '48px 24px' } }, h('h2', { text: 'No projects yet' }), h('p', { class: 'muted', style: { maxWidth: '52ch', margin: '8px auto 18px' }, text: 'This board fills up as briefs come in. Each column is a stage of the lifecycle, from New request to Closed, and a project card moves across as work progresses.' }), h('div', { class: 'row', style: { justifyContent: 'center' } }, canEdit ? h('button', { class: 'btn primary', html: icon('plus', 'sm') + ' Create the first project', onclick: () => MSO.newProject() }) : null, ['supabase', 'cloudflare'].includes(store.state.mode) && role === 'ceo' ? h('button', { class: 'btn', text: 'Load the demo workspace to explore', onclick: () => MSO.go('settings') }) : null))); return; }
     ({ kanban, table, timeline, calendar, brand: grouped, region: grouped, designer: grouped })[view](page, rows, canEdit);
   } };
 
