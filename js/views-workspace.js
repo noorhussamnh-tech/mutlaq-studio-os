@@ -1,6 +1,23 @@
 /* My Workspace — a designer's day: priorities, deadlines, feedback, capacity, timer. No financials. */
 (function () {
   const MSO = window.MSO; const { h, t, fmt, esc, store, engine: E, ui: U, charts: C, icon } = MSO;
+  // One day in detail: what was logged, what is due, with log-time and leave shortcuts. Opened from the S M T W T F S strip.
+  MSO.openDay = function (date, personId) {
+    const me = personId || MSO.me().id; const own = me === MSO.me().id;
+    const m = MSO.modal({ title: fmt.dateLong(date), narrow: true, body: (b) => {
+      const entries = store.list('timeEntries').filter(x => x.personId === me && x.date === date); const total = entries.reduce((a, x) => a + x.hours, 0);
+      const leave = store.list('leaveRequests').find(l => l.personId === me && l.status !== 'declined' && l.status !== 'cancelled' && l.from <= date && l.to >= date);
+      const tasks = store.list('tasks').filter(tk => tk.assigneeId === me && tk.status !== 'done' && tk.due === date);
+      const dl = E.projectsComputed().filter(p => E.isOpen(p) && (p.designerIds.includes(me) || p.pmId === me) && (p.internalDeadline === date || p.clientDeadline === date));
+      b.append(h('div', { class: 'row gap-sm wrap' }, h('span', { class: 'pill', text: fmt.num(total, 1) + ' h logged' }), leave ? h('span', { class: 'pill ' + (leave.status === 'approved' ? 'good' : 'warn'), text: leave.type + (leave.status === 'pending' ? ' (pending)' : '') }) : null, date > MSO.today() ? h('span', { class: 'pill', text: 'Upcoming' }) : null));
+      const sec = (title, node) => { b.append(h('div', { class: 'tiny semi muted mt-md', text: title })); b.append(node); };
+      if (entries.length) sec('Logged', h('div', {}, ...entries.map(x => { const tk = x.taskId && store.get('tasks', x.taskId); const p = E.project(x.projectId); return h('div', { class: 'row small', style: { padding: '6px 0', borderTop: '1px solid var(--rule)' } }, h('div', { class: 'grow truncate' }, h('div', { class: 'truncate', text: (tk ? tk.title : (p?.name || 'Project')) + (x.note ? ' · ' + x.note : '') }), h('div', { class: 'tiny muted', text: (p?.code || '') + ' · ' + E.disciplineOf(x) + (x.billable ? '' : ' · non-billable') })), h('span', { class: 'num', text: fmt.num(x.hours, 2) + ' h' }), own ? h('button', { class: 'iconbtn xs', html: icon('x', 'sm'), title: 'Remove entry', onclick: async () => { if (await MSO.confirm('Remove this time entry?')) { await store.remove('timeEntries', x.id); m.close(); MSO.openDay(date, me); } } }) : null); })));
+      else sec('Logged', U.empty(date > MSO.today() ? 'Nothing yet; the day is ahead.' : 'No time logged on this day.'));
+      if (tasks.length) sec('Due this day', h('div', {}, ...tasks.map(tk => h('div', { class: 'row small', style: { padding: '6px 0', borderTop: '1px solid var(--rule)', cursor: 'pointer' }, onclick: () => { m.close(); MSO.openProject(tk.projectId); } }, h('span', { class: 'pill', text: tk.discipline }), h('span', { class: 'grow truncate', text: tk.title }), h('span', { class: 'tiny muted', text: E.project(tk.projectId)?.code || '' })))));
+      if (dl.length) sec('Deadlines', h('div', {}, ...dl.map(p => h('div', { class: 'row small', style: { padding: '6px 0', borderTop: '1px solid var(--rule)', cursor: 'pointer' }, onclick: () => { m.close(); MSO.openProject(p.id); } }, h('span', { class: 'pill ' + (p.clientDeadline === date ? 'pink' : 'warn'), text: p.clientDeadline === date ? 'Client' : 'Internal' }), h('span', { class: 'grow truncate', text: p.name })))));
+      if (own) b.append(h('div', { class: 'row gap-sm mt-md' }, h('button', { class: 'btn sm primary', html: icon('clock', 'sm') + ' Log time on this day', onclick: () => { m.close(); MSO.logTime({ date }); } }), !leave ? h('button', { class: 'btn sm', html: icon('calendar', 'sm') + ' Request leave', onclick: () => { m.close(); MSO.requestLeave({ from: date, to: date }); } }) : null));
+    } });
+  };
   MSO.views.workspace = { render(page) {
     const me = MSO.me(); const myId = me.id; const role = MSO.role();
     const mine = E.projectsComputed().filter(p => E.isOpen(p) && (p.designerIds.includes(myId) || p.pmId === myId));
@@ -54,7 +71,7 @@
     const right = h('div', { class: 'stack' });
     // Weekly capacity
     const cap = U.card('This week', h('div', { class: 'stack gap-sm' }, h('div', { class: 'tiles' }, U.tile({ k: 'Logged', v: fmt.num(week.actual, 1) + '<small> h</small>' }), U.tile({ k: 'Planned', v: fmt.num(week.allocated) + '<small> h</small>', cls: week.allocated > week.available ? 'pink' : '' }), U.tile({ k: 'Available', v: fmt.num(week.available) + '<small> h</small>' })),
-      h('div', { class: 'heatgrid', style: { gridTemplateColumns: 'repeat(7,1fr)' } }, ...week.days.map(d => { const hrs = store.list('timeEntries').filter(x => x.personId === myId && x.date === d.date).reduce((a, x) => a + x.hours, 0); return h('div', { class: 'hcell ' + (!d.isWork ? 'hm-off' : d.onLeave ? 'hm-off' : C.heat(d.available ? hrs / d.available : null)), title: `${fmt.dateLong(d.date)}: ${fmt.num(hrs, 1)} h${d.onLeave ? ' · on leave' : ''}`, text: ['S', 'M', 'T', 'W', 'T', 'F', 'S'][new Date(d.date + 'T12:00:00').getDay()] }); })),
+      h('div', { class: 'heatgrid', style: { gridTemplateColumns: 'repeat(7,1fr)' } }, ...week.days.map(d => { const hrs = store.list('timeEntries').filter(x => x.personId === myId && x.date === d.date).reduce((a, x) => a + x.hours, 0); return h('button', { type: 'button', class: 'hcell day ' + (d.date === MSO.today() ? 'today ' : '') + (!d.isWork ? 'hm-off' : d.onLeave ? 'hm-off' : C.heat(d.available ? hrs / d.available : null)), title: `${fmt.dateLong(d.date)}: ${fmt.num(hrs, 1)} h logged${d.onLeave ? ' · on leave' : ''} · click to see the day or log time`, onclick: () => MSO.openDay(d.date, myId), html: `<b>${['S', 'M', 'T', 'W', 'T', 'F', 'S'][new Date(d.date + 'T12:00:00').getDay()]}</b><i>${hrs ? fmt.num(hrs, hrs % 1 ? 1 : 0) : ''}</i>` }); })),
       h('p', { class: 'tiny muted', text: 'Planned hours are your share of remaining work on assigned projects. Hours are for planning, never for ranking people.' })));
     right.append(cap);
     // Upcoming deadlines

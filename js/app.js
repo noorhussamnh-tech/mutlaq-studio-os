@@ -444,9 +444,9 @@
   };
   MSO.setTaskStatus = async (tk, status) => { await store.upsert('tasks', { id: tk.id, status, doneAt: status === 'done' ? MSO.today() : null }); if (status === 'done') store.log(`Completed “${tk.title}”`, tk.projectId); };
   // Leave: anyone requests their own; Director and PMs approve. Approval writes the person's leave so capacity follows at once.
-  MSO.requestLeave = async function () {
+  MSO.requestLeave = async function (preset = {}) {
     const me = MSO.me(); if (!me) return MSO.toast('Your login is not linked to a team record yet.', 'bad');
-    const v = await MSO.prompt('Request leave', [{ k: 'type', label: 'Type', type: 'select', options: E.LEAVE_TYPES.map(x => ({ v: x, l: x })) }, { k: 'from', label: 'First day', type: 'date', required: true }, { k: 'to', label: 'Last day', type: 'date', required: true }, { k: 'reason', label: 'Note for your manager (optional)', type: 'textarea', full: true }], { type: 'Annual leave', from: MSO.addDays(MSO.today(), 7), to: MSO.addDays(MSO.today(), 7) }, { ok: 'Send request' });
+    const v = await MSO.prompt('Request leave', [{ k: 'type', label: 'Type', type: 'select', options: E.LEAVE_TYPES.map(x => ({ v: x, l: x })) }, { k: 'from', label: 'First day', type: 'date', required: true }, { k: 'to', label: 'Last day', type: 'date', required: true }, { k: 'reason', label: 'Note for your manager (optional)', type: 'textarea', full: true }], Object.assign({ type: 'Annual leave', from: MSO.addDays(MSO.today(), 7), to: MSO.addDays(MSO.today(), 7) }, preset), { ok: 'Send request' });
     if (!v) return; if (v.to < v.from) return MSO.toast('Last day is before the first day.', 'bad');
     const req = await store.upsert('leaveRequests', { personId: me.id, type: v.type, from: v.from, to: v.to, reason: v.reason || '', status: 'pending', createdAt: new Date().toISOString() });
     store.log(`Requested ${v.type.toLowerCase()} ${fmt.date(v.from)}${v.to !== v.from ? ' → ' + fmt.date(v.to) : ''}`); MSO.toast('Request sent to your manager', 'good'); MSO.rerender(); return req;
