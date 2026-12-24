@@ -14,7 +14,8 @@
 
   /* ---------- theme ---------- */
   let theme = 'system'; try { theme = localStorage.getItem('mso.theme') || 'system'; } catch (e) {}
-  MSO.setTheme = (v) => { theme = v; try { localStorage.setItem('mso.theme', v); } catch (e) {} if (v === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', v); };
+  MSO.setTheme = (v) => { theme = v; try { localStorage.setItem('mso.theme', v); } catch (e) {} if (v === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', v); const lg = document.getElementById('brand-logo'); if (lg) lg.src = MSO.logoSrc(); };
+  MSO.logoSrc = () => MSO.isDark() ? 'assets/mutlaq-logo-white.png' : 'assets/mutlaq-logo-dark.png';
   MSO.theme = () => theme;
   MSO.isDark = () => theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
 
@@ -218,7 +219,7 @@
     root.append(h('div', { class: 'auth' }, authArt(), h('div', { class: 'panel' }, h('div', { class: 'box' }, h('h2', { text: 'Account pending approval' }), h('p', { class: 'muted' }, `You are signed in as ${email}. A studio administrator needs to assign your role before you can enter. The first person to sign up becomes the Studio Director automatically.`), h('button', { class: 'btn', text: t('sign_out'), onclick: async () => { await MSO.auth.signOut(); location.reload(); } })))));
   }
   function authArt() {
-    return h('div', { class: 'art' }, h('div', {}, h('div', { class: 'row', style: { gap: '12px' } }, h('span', { class: 'mark', style: { width: '40px', height: '40px', borderRadius: '12px', background: 'linear-gradient(135deg,#345CFF,#E6009D)', display: 'grid', placeItems: 'center', fontWeight: '800', color: '#fff' }, text: 'M' }), h('div', {}, h('div', { style: { fontWeight: '800', fontSize: '17px', letterSpacing: '-.03em' }, text: 'Mutlaq Studio OS' }), h('div', { class: 'poweredby', text: 'Creative Operations & BI' })))),
+    return h('div', { class: 'art' }, h('div', {}, h('div', { class: 'row', style: { gap: '12px' } }, h('img', { src: 'assets/mutlaq-logo-white.png', alt: 'Mutlaq', style: { height: '44px', width: 'auto' } }), h('div', {}, h('div', { style: { fontWeight: '800', fontSize: '17px', letterSpacing: '-.03em' }, text: 'Mutlaq Studio OS' }), h('div', { class: 'poweredby', text: 'Creative Operations & BI' })))),
       h('div', {}, h('h1', { text: 'Plan. Predict. Enable.' }), h('p', { text: 'One source of truth for creative production, client servicing, resourcing, invoicing and cash flow. Built for a studio, not a corporation.' }), h('div', { class: 'mantra' }, h('span', { text: 'PLAN' }), h('span', { text: 'PREDICT' }), h('span', { text: 'ENABLE' }))),
       h('div', { class: 'tiny', style: { color: 'rgba(255,255,255,.5)' }, text: 'Creative Operations & Business Intelligence Platform' }));
   }
@@ -257,7 +258,7 @@
     const role = MSO.role(); const me = MSO.me();
     const app = h('div', { class: 'app' + (collapsed ? ' collapsed' : '') }); app.id = 'app';
     const nav = h('nav', { class: 'nav' });
-    const brand = h('div', { class: 'brand' }, h('div', { class: 'mark', text: 'M' }), h('div', { class: 'grow' }, h('div', { class: 'name', text: t('app') }), h('div', { class: 'sub', text: t('tagline') })));
+    const brand = h('div', { class: 'brand' }, h('img', { class: 'mark logo', id: 'brand-logo', src: MSO.logoSrc(), alt: 'Mutlaq' }), h('div', { class: 'grow' }, h('div', { class: 'name', text: t('app') }), h('div', { class: 'sub', text: t('tagline') })));
     const rail = h('aside', { class: 'rail' }, brand, nav, h('div', { class: 'rail-foot' },
       h('button', { class: 'nav-collapse iconbtn', title: 'Collapse', html: icon('menu'), onclick: () => { collapsed = !collapsed; app.classList.toggle('collapsed', collapsed); try { localStorage.setItem('mso.rail', collapsed ? '1' : '0'); } catch (e) {} } }),
       h('div', { class: 'user', onclick: () => userMenu() }, U.avatar(me), h('div', { class: 'txt grow truncate' }, h('div', { class: 'semi small truncate', text: me?.name || store.state.session.name }), h('div', { class: 'tiny muted truncate', text: t('role_' + role) })))));
