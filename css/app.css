@@ -372,3 +372,8 @@ body::before,body::after{opacity:.9;filter:blur(60px)}
 :root[data-theme="dark"] .card{background:#07262C;box-shadow:0 20px 50px -30px rgba(0,0,0,.7)}
 :root[data-theme="dark"] .nav a{color:#C9DCDE}:root[data-theme="dark"] .nav a.active{background:rgba(79,209,217,.16);color:#7FE0E6}
 .pagehead h1,.pagehead .lede{text-shadow:0 1px 2px rgba(0,28,32,.25)}:root:not([data-theme="dark"]) .pagehead h1,:root:not([data-theme="dark"]) .pagehead .lede{text-shadow:none}
+
+/* figures in the heading face: lining, tabular, no monospace feel */
+.tile .v{font-family:var(--font-head);font-weight:600;font-size:30px;letter-spacing:-.02em;font-variant-numeric:lining-nums tabular-nums}
+.tile .v small{font-family:var(--font);font-size:12px}
+.tile .v .delta{font-family:var(--font)}

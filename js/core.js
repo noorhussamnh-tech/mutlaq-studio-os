@@ -50,10 +50,12 @@
     money(v, cur, opts = {}) {
       if (v == null || isNaN(v)) return '—';
       const c = cur || (MSO.store && MSO.store.state.settings?.studio?.currency) || 'USD';
-      const abs = Math.abs(v);
-      if (opts.compact !== false && abs >= 1e6) return (v < 0 ? '−' : '') + c + ' ' + (abs / 1e6).toFixed(abs >= 1e7 ? 1 : 2) + 'M';
-      if (opts.compact && abs >= 1e4) return (v < 0 ? '−' : '') + c + ' ' + Math.round(abs / 1e3) + 'k';
-      return (v < 0 ? '−' : '') + c + ' ' + abs.toLocaleString(locale(), { maximumFractionDigits: opts.dp ?? 0, minimumFractionDigits: opts.dp ?? 0 });
+      const SYM = { USD: '$', EUR: '€', GBP: '£', EGP: 'E£', AED: 'AED ', SAR: 'SAR ', KWD: 'KD ', QAR: 'QR ', BHD: 'BD ', OMR: 'RO ' };
+      const sym = opts.code ? c + ' ' : (SYM[c] || (c + ' '));
+      const abs = Math.abs(v); const sign = v < 0 ? '−' : '';
+      if (opts.compact !== false && abs >= 1e6) return sign + sym + (abs / 1e6).toFixed(abs >= 1e7 ? 1 : 2) + 'M';
+      if (opts.compact && abs >= 1e4) return sign + sym + Math.round(abs / 1e3) + 'k';
+      return sign + sym + abs.toLocaleString(locale(), { maximumFractionDigits: opts.dp ?? 0, minimumFractionDigits: opts.dp ?? 0 });
     },
     num(v, dp = 0) { return v == null || isNaN(v) ? '—' : Number(v).toLocaleString(locale(), { maximumFractionDigits: dp, minimumFractionDigits: dp }); },
     pct(v, dp = 0) { return v == null || isNaN(v) ? '—' : fmt.num(v, dp) + '%'; },
