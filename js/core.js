@@ -293,9 +293,11 @@
   E.outstandingBase = inv => ['Draft', 'Cancelled'].includes(inv.status) ? 0 : Math.max(0, E.invoiceBase(inv) - E.collectedBase(inv));
   E.effectiveStatus = inv => { if (['Draft', 'Cancelled', 'Paid'].includes(inv.status)) return inv.status; const out = inv.total - (inv.collected || 0); if (out <= 0) return 'Paid'; if (inv.dueDate < MSO.today()) return 'Overdue'; return (inv.collected || 0) > 0 ? 'Partially Paid' : 'Issued'; };
   E.monthKey = d => (d || '').slice(0, 7);
+  E.monthsBetween = (fromKey, toKey) => { const out = []; let [y, m] = fromKey.split('-').map(Number); const [ty, tm] = toKey.split('-').map(Number); while (y < ty || (y === ty && m <= tm)) { out.push(y + '-' + String(m).padStart(2, '0')); m++; if (m > 12) { m = 1; y++; } } return out; };
   E.months = (n = 12) => { const out = []; const t = MSO.now(); for (let i = n - 1; i >= 0; i--) { const d = new Date(t.getFullYear(), t.getMonth() - i, 1); out.push(d.toISOString().slice(0, 7)); } return out; };
-  E.monthlySeries = function (n = 12) {
-    const months = E.months(n); const inv = store.list('invoices'), exp = store.list('expenses');
+  E.monthlySeries = function (n = 12) { return E.monthlySeriesFor(E.months(n)); };
+  E.monthlySeriesFor = function (months) {
+    const inv = store.list('invoices'), exp = store.list('expenses');
     return months.map(m => {
       const revenue = inv.filter(i => !['Draft', 'Cancelled'].includes(i.status) && E.monthKey(i.issueDate) === m).reduce((a, i) => a + E.invoiceSubBase(i), 0);
       const collected = inv.flatMap(i => (i.payments || []).map(p => ({ p, i }))).filter(x => E.monthKey(x.p.date) === m).reduce((a, x) => a + E.fx(x.p.amount, x.i.currency, x.p.date), 0);
@@ -328,12 +330,33 @@
   E.revenueByBrand = (months = 12) => { const from = E.months(months)[0]; const map = {}; for (const i of store.list('invoices')) { if (['Draft', 'Cancelled'].includes(i.status) || E.monthKey(i.issueDate) < from) continue; map[i.brandId] = map[i.brandId] || { brandId: i.brandId, revenue: 0, collected: 0, outstanding: 0 }; map[i.brandId].revenue += E.invoiceSubBase(i); map[i.brandId].collected += E.collectedBase(i); map[i.brandId].outstanding += E.outstandingBase(i); } const out = Object.values(map); for (const r of out) { const pids = store.list('projects').filter(p => p.brandId === r.brandId).map(p => p.id); r.cost = pids.reduce((a, id) => a + E.laborCost(id) + E.directCost(id), 0) + store.list('expenses').filter(e => e.brandId === r.brandId && !e.projectId).reduce((a, e) => a + E.fx(e.amount, e.currency, e.date), 0); r.profit = r.revenue - r.cost; r.margin = r.revenue ? r.profit / r.revenue * 100 : 0; } return out.sort((a, b) => b.revenue - a.revenue); };
   E.revenueByRegion = (months = 12) => { const from = E.months(months)[0]; const map = {}; for (const i of store.list('invoices')) { if (['Draft', 'Cancelled'].includes(i.status) || E.monthKey(i.issueDate) < from) continue; const p = i.projectId && E.project(i.projectId); const regions = p ? [p.market] : (E.brand(i.brandId)?.markets || ['—']); for (const r of regions) { map[r] = map[r] || { region: r, revenue: 0, cost: 0 }; map[r].revenue += E.invoiceSubBase(i) / regions.length; } } for (const p of store.list('projects')) { const c = E.laborCost(p.id) + E.directCost(p.id); map[p.market] = map[p.market] || { region: p.market, revenue: 0, cost: 0 }; map[p.market].cost += c; } return Object.values(map).map(r => Object.assign(r, { profit: r.revenue - r.cost, margin: r.revenue ? (r.revenue - r.cost) / r.revenue * 100 : 0 })).sort((a, b) => b.revenue - a.revenue); };
   E.revenueByService = (months = 12) => { const from = E.months(months)[0]; const map = {}; for (const i of store.list('invoices')) { if (['Draft', 'Cancelled'].includes(i.status) || E.monthKey(i.issueDate) < from) continue; const p = i.projectId && E.project(i.projectId); const t = p ? p.type : 'Retainer'; map[t] = (map[t] || 0) + E.invoiceSubBase(i); } return Object.entries(map).map(([type, revenue]) => ({ type, revenue })).sort((a, b) => b.revenue - a.revenue); };
+  // Run fn with the workspace narrowed to a filter: {fromKey, toKey} month range, brandId, region (market), billing (in_progress|ready_to_bill|billed|collected).
+  E.withScope = function (f, fn) {
+    f = f || {}; const st = store.state; const keep = {}; const cols = ['projects', 'invoices', 'expenses', 'timeEntries', 'transactions', 'brands', 'submissions'];
+    for (const c of cols) keep[c] = st[c];
+    try {
+      const inRange = d => !f.fromKey || (d && d.slice(0, 7) >= f.fromKey && d.slice(0, 7) <= f.toKey);
+      let projects = keep.projects, brands = keep.brands;
+      if (f.region) { brands = brands.filter(b => (b.markets || []).includes(f.region)); projects = projects.filter(p => p.market === f.region); }
+      if (f.brandId) { brands = brands.filter(b => b.id === f.brandId); projects = projects.filter(p => p.brandId === f.brandId); }
+      let retainerKeys = null;
+      if (f.billing) { const bill = E.billing(); const pids = new Set(bill.items.filter(x => x.kind === 'project' && x.state === f.billing).map(x => x.id)); retainerKeys = new Set(bill.items.filter(x => x.kind === 'retainer' && x.state === f.billing).map(x => x.brandId + ':' + x.month)); projects = projects.filter(p => pids.has(p.id)); const bids = new Set([...projects.map(p => p.brandId), ...[...retainerKeys].map(k => k.split(':')[0])]); brands = brands.filter(b => bids.has(b.id)); }
+      const pset = new Set(projects.map(p => p.id)), bset = new Set(brands.map(b => b.id)); const narrowed = !!(f.region || f.brandId || f.billing);
+      const invoices = keep.invoices.filter(i => inRange(i.issueDate) && (!narrowed || (i.projectId ? pset.has(i.projectId) : (bset.has(i.brandId) && (!retainerKeys || retainerKeys.has(i.brandId + ':' + E.monthKey(i.issueDate)))))));
+      const expenses = keep.expenses.filter(e => inRange(e.date) && (!narrowed || (e.projectId ? pset.has(e.projectId) : (!e.overhead && (f.brandId ? e.brandId === f.brandId : (f.region ? e.market === f.region : false))))));
+      const timeEntries = narrowed ? keep.timeEntries.filter(t => pset.has(t.projectId)) : keep.timeEntries;
+      const transactions = keep.transactions.filter(t => inRange(t.date));
+      const submissions = narrowed ? keep.submissions.filter(x => pset.has(x.projectId)) : keep.submissions;
+      Object.assign(st, { projects, brands, invoices, expenses, timeEntries, transactions, submissions });
+      return fn();
+    } finally { Object.assign(st, keep); }
+  };
   // Incoming revenue by billing currency (native and in base), last n months of issued invoices.
-  E.revenueByCurrency = (months = 12) => { const from = E.months(months)[0]; const map = {}; for (const i of store.list('invoices')) { if (['Draft', 'Cancelled'].includes(i.status) || E.monthKey(i.issueDate) < from) continue; const c = i.currency || E.base(); map[c] = map[c] || { currency: c, native: 0, base: 0, collectedBase: 0, count: 0 }; map[c].native += i.subtotal; map[c].base += E.invoiceSubBase(i); map[c].collectedBase += E.collectedBase(i); map[c].count++; } const out = Object.values(map).sort((a, b) => b.base - a.base); const tot = out.reduce((a, r) => a + r.base, 0); out.forEach(r => r.share = tot ? r.base / tot * 100 : 0); return out; };
+  E.revenueByCurrency = (months = 12, fromKey) => { const from = fromKey || E.months(months)[0]; const map = {}; for (const i of store.list('invoices')) { if (['Draft', 'Cancelled'].includes(i.status) || E.monthKey(i.issueDate) < from) continue; const c = i.currency || E.base(); map[c] = map[c] || { currency: c, native: 0, base: 0, collectedBase: 0, count: 0 }; map[c].native += i.subtotal; map[c].base += E.invoiceSubBase(i); map[c].collectedBase += E.collectedBase(i); map[c].count++; } const out = Object.values(map).sort((a, b) => b.base - a.base); const tot = out.reduce((a, r) => a + r.base, 0); out.forEach(r => r.share = tot ? r.base / tot * 100 : 0); return out; };
   // Cost groups: Salaries · Third-party suppliers · Tax · G&A (overridable in settings.costGroups: {category: group}).
   E.COST_GROUPS = ['Salaries', 'Third-party suppliers', 'Tax', 'G&A'];
   E.costGroupOf = (category) => { const o = S().settings?.costGroups || {}; if (o[category]) return o[category]; if (/salar|payroll|wps/i.test(category)) return 'Salaries'; if (/freelanc|production|supplier|vendor|print|contractor|talent|media/i.test(category)) return 'Third-party suppliers'; if (/tax|vat|zakat|withholding/i.test(category)) return 'Tax'; return 'G&A'; };
-  E.costGroups = (months = 12) => { const from = E.months(months)[0]; const out = {}; E.COST_GROUPS.forEach(g => out[g] = 0); let total = 0; for (const e of store.list('expenses')) { if (e.status === 'rejected' || e.date < from) continue; const v = E.fx(e.amount, e.currency, e.date); out[E.costGroupOf(e.category)] += v; total += v; } return { groups: E.COST_GROUPS.map(g => ({ group: g, value: out[g], share: total ? out[g] / total * 100 : 0 })), total }; };
+  E.costGroups = (months = 12, fromKey) => { const from = fromKey || E.months(months)[0]; const out = {}; E.COST_GROUPS.forEach(g => out[g] = 0); let total = 0; for (const e of store.list('expenses')) { if (e.status === 'rejected' || e.date < from) continue; const v = E.fx(e.amount, e.currency, e.date); out[E.costGroupOf(e.category)] += v; total += v; } return { groups: E.COST_GROUPS.map(g => ({ group: g, value: out[g], share: total ? out[g] / total * 100 : 0 })), total }; };
   // Billing status: derived, never a checkbox. Projects: in_progress → ready_to_bill (approved/delivered, no invoice) → billed → collected. Retainers: one item per month.
   E.billing = function () {
     const items = []; const inv = store.list('invoices').filter(i => !['Cancelled'].includes(i.status)); const today = MSO.today(); const thisMonth = today.slice(0, 7);

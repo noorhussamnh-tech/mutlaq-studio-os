@@ -278,3 +278,4 @@ h1,h2,.auth .art h1{font-family:var(--font-head)} html[lang="ar"] h1,html[lang="
 .q{padding:18px 20px 20px}.q .qhead{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px;flex-wrap:wrap}.q .qhead h2{font-size:22px;margin:0 0 6px;letter-spacing:-.02em}
 .q .qanswer{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--ink-soft)}.q .qanswer .pill{font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
 .q .tiles{margin-bottom:14px}.q .card{box-shadow:none}
+.filterbar{padding:8px 12px;border:1px solid var(--rule);border-radius:var(--r);background:var(--surface);gap:8px}.filterbar select,.filterbar input{font-size:12.5px}
