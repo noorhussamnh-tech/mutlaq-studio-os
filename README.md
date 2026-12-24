@@ -1,7 +1,7 @@
 # Mutlaq Studio OS
 
 **Creative Operations & Business Intelligence Platform**
-*Plan. Predict. Enable.*
+*Design. Impress. Measure impact.*
 
 A project-management and business-intelligence workspace for a small creative studio (director, project manager, accountant, designers). One static web app, no build step, with a pluggable backend:
 

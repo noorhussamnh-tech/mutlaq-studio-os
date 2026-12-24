@@ -5,7 +5,7 @@
     const role = MSO.role(); const money = MSO.canSeeMoney(role); const s = E.summary(); const alerts = E.alerts();
     const ms = E.monthlySeries(12); const last = ms[ms.length - 1], prev = ms[ms.length - 2];
     const delta = (a, b) => b ? (a - b) / Math.abs(b) * 100 : null;
-    page.append(MSO.pageHead(role === 'accountant' ? 'Financial pulse' : 'Studio command center', role === 'pm' ? 'What is moving, what is stuck and who is stretched, as of ' + fmt.dateLong(MSO.today()) + '.' : 'Plan, predict, enable. The state of the studio as of ' + fmt.dateLong(MSO.today()) + '.',
+    page.append(MSO.pageHead(role === 'accountant' ? 'Financial pulse' : 'Studio command center', role === 'pm' ? 'What is moving, what is stuck and who is stretched, as of ' + fmt.dateLong(MSO.today()) + '.' : 'The state of the studio as of ' + fmt.dateLong(MSO.today()) + '.',
       [h('button', { class: 'btn sm', html: icon('refresh', 'sm') + ' Refresh', onclick: () => MSO.rerender() })]));
 
     const pendingCard = MSO.pendingRequestsCard && MSO.pendingRequestsCard(); if (pendingCard) page.append(pendingCard);
