@@ -22,7 +22,7 @@ migrations_dir = "migrations"
 ALLOWED_ORIGINS = ""
 # Public URL of the site, used in notification emails. Email sending needs the secret RESEND_API_KEY (set in the dashboard); EMAIL_FROM is the sender shown.
 APP_URL = "https://mutlaq-studio-os.cis-live.workers.dev"
-EMAIL_FROM = "Mutlaq Studio <notifications@mutlaqstudio.com>"
+EMAIL_FROM = "Mutlaq Studio <info@mutlaqstudio.com>"
 
 [triggers]
 # Daily exchange rates at 04:15 UTC (07:15 Cairo / 08:15 Riyadh); the API also fetches lazily if a day is missing.

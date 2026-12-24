@@ -41,23 +41,47 @@ async function buildStamp(env, request) { // the ?v= stamp written into index.ht
 /* ---------- notifications & email ---------- */
 async function sendEmail(env, to, subject, html) {
   if (!env.RESEND_API_KEY || !to) return false;
-  try { const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: env.EMAIL_FROM || 'Mutlaq Studio <notifications@mutlaqstudio.com>', to: [to], subject, html }) }); return r.ok; } catch (e) { console.log('email failed', e.message); return false; }
+  try { const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: env.EMAIL_FROM || 'Mutlaq Studio <info@mutlaqstudio.com>', to: [to], subject, html }) }); return r.ok; } catch (e) { console.log('email failed', e.message); return false; }
 }
-const emailShell = (title, body, link, env) => `<div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;padding:28px;color:#0F2F34"><div style="height:5px;background:linear-gradient(90deg,#0B4F5A,#4FD1D9);border-radius:3px;margin-bottom:22px"></div><h2 style="margin:0 0 8px;font-size:20px">${title}</h2><p style="margin:0 0 18px;line-height:1.5;color:#4E6B6F">${body || ''}</p>${link ? `<a href="${(env.APP_URL || '').replace(/\/$/, '')}/${link}" style="display:inline-block;background:#06262B;color:#fff;text-decoration:none;padding:10px 16px;border-radius:10px;font-weight:600">Open in Mutlaq Studio</a>` : ''}<p style="margin:26px 0 0;font-size:12px;color:#8FA6A9">Mutlaq Studio Absolute Wizard · you can change how you receive these under Settings → Preferences.</p></div>`;
+const EMAIL_KIND = { task: ['Task', '#4FD1D9'], leave: ['Leave', '#7CD992'], review: ['Creative review', '#FF5FA8'], project: ['Project', '#F5C15C'], access: ['Access', '#7CD992'], digest: ['Daily digest', '#4FD1D9'] };
+// Email in the app's own design: dark teal header with the logo, Fraunces headline, a quiet card for the detail, one button. Tables and inline styles so Gmail, Outlook and Apple Mail agree.
+const emailShell = (title, body, link, env, kind) => { const app = (env.APP_URL || 'https://mutlaq-studio-os.cis-live.workers.dev').replace(/\/$/, ''); const [label, colour] = EMAIL_KIND[kind] || ['Studio', '#4FD1D9']; const href = link ? app + '/' + link : app;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Manrope:wght@500;600;700&display=swap" rel="stylesheet"></head>
+<body style="margin:0;padding:0;background:#E9F2F2;font-family:Manrope,Inter,Arial,sans-serif;color:#0F2F34">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#E9F2F2"><tr><td align="center" style="padding:28px 12px">
+<table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%">
+  <tr><td style="background:#041C21;background-image:linear-gradient(135deg,#041C21 0%,#0B4F5A 100%);border-radius:18px 18px 0 0;padding:22px 28px">
+    <table role="presentation" cellspacing="0" cellpadding="0"><tr>
+      <td style="vertical-align:middle;padding-right:14px"><img src="${app}/assets/mutlaq-logo-white.png" width="64" height="46" alt="Mutlaq" style="display:block;border:0"></td>
+      <td style="vertical-align:middle;color:#F2FBFB;font-family:Manrope,Inter,Arial,sans-serif;font-weight:800;font-size:16px;line-height:1.15;letter-spacing:-.02em">Mutlaq Studio<br>Absolute Wizard<div style="font-weight:500;font-size:11px;color:#9FD6DB;margin-top:3px;letter-spacing:0">Creative Operations &amp; BI</div></td>
+    </tr></table></td></tr>
+  <tr><td style="background:#FFFFFF;padding:30px 28px 10px">
+    <span style="display:inline-block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0B4F5A;background:${colour}33;border:1px solid ${colour};border-radius:999px;padding:4px 10px">${label}</span>
+    <h1 style="margin:16px 0 10px;font-family:Fraunces,Georgia,'Times New Roman',serif;font-weight:700;font-size:26px;line-height:1.2;letter-spacing:-.01em;color:#0F2F34">${title}</h1>
+    <div style="font-size:15px;line-height:1.55;color:#3E5B5F">${body || ''}</div>
+  </td></tr>
+  <tr><td style="background:#FFFFFF;padding:18px 28px 30px">
+    <a href="${href}" style="display:inline-block;background:#0E7C87;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;padding:12px 20px;border-radius:12px">Open in Mutlaq Studio</a>
+  </td></tr>
+  <tr><td style="background:#F3F8F8;border-radius:0 0 18px 18px;padding:16px 28px;font-size:12px;line-height:1.5;color:#6E8A8E">
+    Sent by Mutlaq Studio Absolute Wizard to the studio team. Choose instant, daily digest or none under Settings &rarr; Preferences.
+  </td></tr>
+</table></td></tr></table></body></html>`; };
+const emailCard = (title, body) => `<div style="margin:0 0 10px;padding:12px 14px;border:1px solid #DCE8E9;border-radius:12px;background:#F7FBFB"><div style="font-family:Fraunces,Georgia,serif;font-weight:700;font-size:16px;color:#0F2F34;margin-bottom:3px">${title}</div><div style="font-size:14px;color:#3E5B5F">${body || ''}</div></div>`;
 async function notify(env, ctx, personIds, type, title, body, link) {
   const ids = [...new Set((Array.isArray(personIds) ? personIds : [personIds]).filter(Boolean))]; if (!ids.length) return;
   const stmts = []; const rows = [];
   for (const pid of ids) { const id = 'n-' + randomToken().slice(0, 12); rows.push({ id, pid }); stmts.push(env.DB.prepare('insert into notifications (id, person_id, type, title, body, link, created_at) values (?,?,?,?,?,?,?)').bind(id, pid, type, title, body || '', link || '', now())); }
   await env.DB.batch(stmts);
   if (!env.RESEND_API_KEY) return;
-  const job = (async () => { for (const r of rows) { const u = await env.DB.prepare("select email, notify_email from users where person_id = ? and status = 'active'").bind(r.pid).first(); if (!u || u.notify_email !== 'instant') continue; const ok = await sendEmail(env, u.email, title, emailShell(title, body, link, env)); if (ok) await env.DB.prepare('update notifications set emailed_at = ? where id = ?').bind(now(), r.id).run(); } })();
+  const job = (async () => { for (const r of rows) { const u = await env.DB.prepare("select email, notify_email from users where person_id = ? and status = 'active'").bind(r.pid).first(); if (!u || u.notify_email !== 'instant') continue; const ok = await sendEmail(env, u.email, title, emailShell(title, body, link, env, type)); if (ok) await env.DB.prepare('update notifications set emailed_at = ? where id = ?').bind(now(), r.id).run(); } })();
   if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
 }
 async function sendDigests(env) { // daily: one mail per person with everything not yet emailed
   if (!env.RESEND_API_KEY) return;
   const users = (await env.DB.prepare("select email, person_id from users where notify_email = 'daily' and status = 'active' and person_id is not null").all()).results || [];
   for (const u of users) { const items = (await env.DB.prepare('select id, title, body, link from notifications where person_id = ? and emailed_at is null and created_at > ? order by created_at').bind(u.person_id, new Date(Date.now() - 36 * 3600e3).toISOString()).all()).results || []; if (!items.length) continue;
-    const html = emailShell(`Your studio digest · ${items.length} update${items.length > 1 ? 's' : ''}`, items.map(i => `<div style="padding:8px 0;border-top:1px solid #E0E9EA"><b>${i.title}</b><br>${i.body || ''}</div>`).join(''), 'overview', env);
+    const html = emailShell(`Your studio digest · ${items.length} update${items.length > 1 ? 's' : ''}`, items.map(i => emailCard(i.title, i.body)).join(''), 'overview', env, 'digest');
     if (await sendEmail(env, u.email, `Studio digest: ${items.length} update${items.length > 1 ? 's' : ''}`, html)) await env.DB.batch(items.map(i => env.DB.prepare('update notifications set emailed_at = ? where id = ?').bind(now(), i.id))); }
 }
 const personName = async (env, pid) => { if (!pid) return '—'; const r = await env.DB.prepare("select data from docs where collection = 'people' and id = ?").bind(pid).first(); return r ? (JSON.parse(r.data).name || '—') : '—'; };
@@ -197,7 +221,7 @@ async function api(request, env, url, ctx) {
     const u = await env.DB.prepare("select id, display_name, email from users where email = ? and status = 'active'").bind(email).first();
     if (u) { const token = randomToken(); await env.DB.prepare('insert into password_resets (token, user_id, created_at, expires_at) values (?,?,?,?)').bind(token, u.id, now(), new Date(Date.now() + 2 * 3600e3).toISOString()).run();
       const link = (env.APP_URL || new URL(request.url).origin).replace(/\/$/, '') + '/#reset=' + token;
-      if (via === 'email') await sendEmail(env, u.email, 'Reset your Mutlaq Studio password', emailShell('Reset your password', 'Someone asked to reset the password for this account. The link works for two hours. If it was not you, ignore this message.', null, env).replace('</p>', `</p><a href="${link}" style="display:inline-block;background:#06262B;color:#fff;text-decoration:none;padding:10px 16px;border-radius:10px;font-weight:600">Choose a new password</a>`));
+      if (via === 'email') await sendEmail(env, u.email, 'Reset your Mutlaq Studio password', emailShell('Reset your password', 'Someone asked to reset the password for this account. The link works for two hours and once. If it was not you, ignore this message.', null, env, 'access').replace('Open in Mutlaq Studio</a>', 'Choose a new password</a>').replace(`href="${(env.APP_URL || new URL(request.url).origin).replace(/\/$/, '')}"`, `href="${link}"`));
       else { const ceos = (await env.DB.prepare("select data from docs where collection = 'people'").all()).results.map(r => JSON.parse(r.data)).filter(p => p.role === 'ceo').map(p => p.id); try { await notify(env, ctx, ceos, 'access', `${u.display_name || u.email} forgot their password`, 'Set a temporary password for them under Settings → Team & roles → Login accounts, then tell them in person.', '#settings-team'); } catch (e) {} } }
     return json({ ok: true, via });
   }
