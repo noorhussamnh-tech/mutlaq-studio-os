@@ -377,3 +377,9 @@ body::before,body::after{opacity:.9;filter:blur(60px)}
 .tile .v{font-family:var(--font-head);font-weight:600;font-size:30px;letter-spacing:-.02em;font-variant-numeric:lining-nums tabular-nums}
 .tile .v small{font-family:var(--font);font-size:12px}
 .tile .v .delta{font-family:var(--font)}
+/* selects: our own chevron, consistent padding, no runaway widths */
+select.input{appearance:none;-webkit-appearance:none;padding-inline:12px 34px;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234E6B6F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");background-repeat:no-repeat;background-position:right 11px center;background-size:16px;max-width:240px;text-overflow:ellipsis}
+html[dir="rtl"] select.input{padding-inline:12px 34px;background-position:left 11px center}
+:root[data-theme="dark"] select.input{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A7C3C5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>")}
+select.input option{font-family:var(--font);font-weight:500;color:initial}
+.filterbar select.input{max-width:220px}
