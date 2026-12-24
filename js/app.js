@@ -148,11 +148,15 @@
     if (window.claude?.use) {
       try { const db = await Promise.race([window.claude.use('db'), new Promise(r => setTimeout(() => r(null), 8000))]); if (db) { MSO.artifactDb = db; const adapter = MSO.ArtifactAdapter(db); const data = await adapter.loadAll(); if (data.projects && data.projects.length) { await store.init({ mode: 'artifact', loadAll: async () => data, save: adapter.save, remove: adapter.remove, saveSettings: adapter.saveSettings }); } } } catch (e) { console.warn('artifact db unavailable', e); }
     }
-    // 2. Supabase site?
+    // 2. Cloudflare Worker API on this host (or API_URL)?
+    if (!store.state.ready && ['auto', 'cloudflare'].includes(CFG.BACKEND || 'auto') && !(CFG.BACKEND === 'auto' && CFG.SUPABASE_URL)) {
+      try { const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 3000); const r = await fetch((CFG.API_URL || '') + '/api/health', { signal: ctl.signal, credentials: 'include' }); clearTimeout(tm); if (r.ok && (await r.json()).ok) { MSO.auth = cloudflareAuth(); await bootCloudflare(); return; } } catch (e) { if (CFG.BACKEND === 'cloudflare') { renderAuth('The studio API is not reachable right now.'); return; } }
+    }
+    // 2b. Supabase site?
     if (!store.state.ready && CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY) {
       try { await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js'); MSO.sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY); } catch (e) { console.warn('supabase load failed', e); }
     }
-    if (MSO.sb) { await bootSupabase(); return; }
+    if (MSO.sb) { MSO.auth = supabaseAuth(); await bootSupabase(); return; }
     // 3. Demo workspace
     if (!store.state.ready) await store.init(MSO.DemoAdapter());
     await MSO.gmail.init();
@@ -160,6 +164,39 @@
     if (s && E.person(s.personId)) { setSession(s); renderShell(); } else renderAuth();
   };
   function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.append(s); }); }
+
+  /* ---------- auth backends ---------- */
+  MSO.api = async function (method, path, body) {
+    const r = await fetch((CFG.API_URL || '') + '/api' + path, { method, credentials: 'include', headers: Object.assign({ 'content-type': 'application/json' }, MSO._apiToken ? { authorization: 'Bearer ' + MSO._apiToken } : {}), body: body == null ? undefined : JSON.stringify(body) });
+    let data = null; try { data = await r.json(); } catch (e) {}
+    if (r.status === 401 && path === '/auth/me') return null;
+    if (!r.ok) { const e = new Error((data && data.error) || ('Request failed (' + r.status + ')')); e.status = r.status; throw e; }
+    return data;
+  };
+  function cloudflareAuth() {
+    return { kind: 'cloudflare', boot: bootCloudflare,
+      async signIn(email, password) { try { const d = await MSO.api('POST', '/auth/login', { email, password }); if (d.token && CFG.API_URL) { MSO._apiToken = d.token; try { localStorage.setItem('mso.token', d.token); } catch (e) {} } return {}; } catch (e) { return { error: e.message }; } },
+      async signUp(email, password, name) { try { const d = await MSO.api('POST', '/auth/signup', { email, password, name }); if (d.token && CFG.API_URL) { MSO._apiToken = d.token; try { localStorage.setItem('mso.token', d.token); } catch (e) {} } return { created: true, signedIn: true, firstUser: d.firstUser }; } catch (e) { return { error: e.message }; } },
+      async signOut() { try { await MSO.api('POST', '/auth/logout'); } catch (e) {} MSO._apiToken = null; try { localStorage.removeItem('mso.token'); } catch (e) {} } };
+  }
+  function supabaseAuth() {
+    return { kind: 'supabase', boot: bootSupabase, google: !!CFG.GOOGLE_GMAIL_SCOPES,
+      async signIn(email, password) { const { error } = await MSO.sb.auth.signInWithPassword({ email, password }); return error ? { error: error.message } : {}; },
+      async signUp(email, password) { const { error } = await MSO.sb.auth.signUp({ email, password }); return error ? { error: error.message } : { created: true, signedIn: false }; },
+      async signOut() { await MSO.sb.auth.signOut(); },
+      googleSignIn() { return MSO.sb.auth.signInWithOAuth({ provider: 'google', options: { scopes: CFG.GOOGLE_GMAIL_SCOPES, queryParams: { access_type: 'offline', prompt: 'consent' }, redirectTo: location.origin + location.pathname } }); } };
+  }
+  async function bootCloudflare() {
+    try { MSO._apiToken = CFG.API_URL ? localStorage.getItem('mso.token') : null; } catch (e) {}
+    let me; try { me = await MSO.api('GET', '/auth/me'); } catch (e) { renderAuth('The studio API is not reachable: ' + e.message); return; }
+    if (!me || !me.user) { renderAuth(); return; }
+    const u = me.user; if (!u.role) { renderPending(u.email); return; }
+    await store.init(MSO.CloudflareAdapter(MSO.api));
+    if (!store.state.settings) { store.state.settings = JSON.parse(JSON.stringify(window.DEMO_DATA.settings)); store.state.settings.studio.name = 'Your studio'; }
+    setSession({ personId: u.personId, role: u.role, email: u.email, name: u.displayName || u.email, userId: u.id, source: 'cloudflare' });
+    await MSO.gmail.init();
+    renderShell();
+  }
 
   async function bootSupabase() {
     const sb = MSO.sb;
@@ -178,7 +215,7 @@
 
   function renderPending(email) {
     const root = document.getElementById('root'); root.innerHTML = '';
-    root.append(h('div', { class: 'auth' }, authArt(), h('div', { class: 'panel' }, h('div', { class: 'box' }, h('h2', { text: 'Account pending approval' }), h('p', { class: 'muted' }, `You are signed in as ${email}. A studio administrator needs to assign your role before you can enter. The first person to sign up becomes the Studio Director automatically.`), h('button', { class: 'btn', text: t('sign_out'), onclick: async () => { await MSO.sb.auth.signOut(); location.reload(); } })))));
+    root.append(h('div', { class: 'auth' }, authArt(), h('div', { class: 'panel' }, h('div', { class: 'box' }, h('h2', { text: 'Account pending approval' }), h('p', { class: 'muted' }, `You are signed in as ${email}. A studio administrator needs to assign your role before you can enter. The first person to sign up becomes the Studio Director automatically.`), h('button', { class: 'btn', text: t('sign_out'), onclick: async () => { await MSO.auth.signOut(); location.reload(); } })))));
   }
   function authArt() {
     return h('div', { class: 'art' }, h('div', {}, h('div', { class: 'row', style: { gap: '12px' } }, h('span', { class: 'mark', style: { width: '40px', height: '40px', borderRadius: '12px', background: 'linear-gradient(135deg,#345CFF,#E6009D)', display: 'grid', placeItems: 'center', fontWeight: '800', color: '#fff' }, text: 'M' }), h('div', {}, h('div', { style: { fontWeight: '800', fontSize: '17px', letterSpacing: '-.03em' }, text: 'Mutlaq Studio OS' }), h('div', { class: 'poweredby' }, 'Powered by', h('img', { src: 'assets/kijamii-white.png', alt: 'Kijamii' }))))),
@@ -188,17 +225,17 @@
   function renderAuth(err) {
     const root = document.getElementById('root'); root.innerHTML = '';
     const box = h('div', { class: 'box' });
-    if (MSO.sb) {
-      const f = MSO.form([{ k: 'email', label: t('email'), type: 'email', required: true, full: true, placeholder: 'you@studio.com' }, { k: 'password', label: t('password'), type: 'password', required: true, full: true }]);
+    if (MSO.auth) {
+      const f = MSO.form([{ k: 'email', label: t('email'), type: 'email', required: true, full: true, placeholder: 'you@studio.com' }, { k: 'password', label: t('password'), type: 'password', required: true, full: true }, { k: 'name', label: 'Your name (for new accounts)', full: true, placeholder: 'e.g. Sara Al-Dossary' }]);
       const msg = h('div', { class: 'small', style: { color: 'var(--bad)' }, text: err || '' });
       const go = h('button', { class: 'btn primary', text: t('sign_in'), style: { height: '40px' } });
       const signup = h('button', { class: 'btn ghost', text: 'Create an account' });
-      go.onclick = async () => { const v = f.values(); if (!v.email || !v.password) return; go.textContent = t('signing_in'); go.disabled = true; const { error } = await MSO.sb.auth.signInWithPassword({ email: v.email, password: v.password }); if (error) { msg.textContent = error.message; go.textContent = t('sign_in'); go.disabled = false; } else bootSupabase(); };
-      signup.onclick = async () => { const v = f.values(); if (!v.email || !v.password) { msg.textContent = 'Enter an email and a password (8+ characters) first.'; return; } const { error } = await MSO.sb.auth.signUp({ email: v.email, password: v.password }); if (error) msg.textContent = error.message; else { msg.style.color = 'var(--good)'; msg.textContent = 'Account created. If email confirmation is on, check your inbox; otherwise sign in now.'; } };
+      go.onclick = async () => { const v = f.values(); if (!v.email || !v.password) return; go.textContent = t('signing_in'); go.disabled = true; const { error } = await MSO.auth.signIn(v.email, v.password); if (error) { msg.style.color = 'var(--bad)'; msg.textContent = error; go.textContent = t('sign_in'); go.disabled = false; } else MSO.auth.boot(); };
+      signup.onclick = async () => { const v = f.values(); if (!v.email || !v.password) { msg.style.color = 'var(--bad)'; msg.textContent = 'Enter an email and a password (8+ characters) first.'; return; } signup.disabled = true; const r = await MSO.auth.signUp(v.email, v.password, v.name); signup.disabled = false; if (r.error) { msg.style.color = 'var(--bad)'; msg.textContent = r.error; } else if (r.signedIn) { msg.style.color = 'var(--good)'; msg.textContent = r.firstUser ? 'Welcome, Director. Setting up your studio…' : 'Account created.'; MSO.auth.boot(); } else { msg.style.color = 'var(--good)'; msg.textContent = 'Account created. If email confirmation is on, check your inbox; otherwise sign in now.'; } };
       f.el.addEventListener('keydown', e => { if (e.key === 'Enter') go.click(); });
       box.append(h('div', {}, h('h2', { text: 'Welcome back' }), h('p', { class: 'muted small', text: 'Sign in with your studio email and password.' })), f.el, msg, go, signup);
-      if (CFG.GOOGLE_GMAIL_SCOPES) box.append(h('button', { class: 'btn', html: icon('mail') + ' Continue with Google (adds Gmail access)', onclick: () => MSO.sb.auth.signInWithOAuth({ provider: 'google', options: { scopes: CFG.GOOGLE_GMAIL_SCOPES, queryParams: { access_type: 'offline', prompt: 'consent' }, redirectTo: location.origin + location.pathname } }) }));
-      if (CFG.ALLOW_DEMO) box.append(h('div', { class: 'divider' }), h('button', { class: 'btn ghost small', text: 'Explore the demo workspace instead', onclick: async () => { MSO.sb = null; await store.init(MSO.DemoAdapter()); renderAuth(); } }));
+      if (MSO.auth.google) box.append(h('button', { class: 'btn', html: icon('mail') + ' Continue with Google (adds Gmail access)', onclick: () => MSO.auth.googleSignIn() }));
+      if (CFG.ALLOW_DEMO) box.append(h('div', { class: 'divider' }), h('button', { class: 'btn ghost small', text: 'Explore the demo workspace instead', onclick: async () => { MSO.sb = null; MSO.auth = null; await store.init(MSO.DemoAdapter()); renderAuth(); } }));
     } else {
       const roles = [['ceo', 'Mutlaq Al-Harbi', 'Studio command center, finance and BI'], ['pm', 'Sara Al-Dossary', 'Pipeline, review, resourcing'], ['accountant', 'Omar Fathy', 'Invoices, receivables, cash flow'], ['designer', 'Layla Haddad', 'My workspace, briefs, submissions']];
       box.append(h('div', {}, h('h2', { text: 'Demo workspace' }), h('p', { class: 'muted small', text: t('enter_demo') + ':' })),
@@ -208,7 +245,7 @@
     }
     root.append(h('div', { class: 'auth' }, authArt(), h('div', { class: 'panel' }, box)));
   }
-  MSO.signOut = async () => { setSession(null); if (MSO.sb) await MSO.sb.auth.signOut(); location.hash = ''; location.reload(); };
+  MSO.signOut = async () => { setSession(null); if (MSO.auth) await MSO.auth.signOut(); location.hash = ''; location.reload(); };
 
   /* ---------- shell ---------- */
   let collapsed = false; try { collapsed = localStorage.getItem('mso.rail') === '1'; } catch (e) {}
@@ -337,7 +374,11 @@
   /* ---------- Export helper (CSV to clipboard; downloads are not allowed in hosted previews) ---------- */
   // Supabase member management (CEO): list login accounts, assign role + linked person.
   MSO.membersPanel = function () {
-    const wrap = h('div', { class: 'stack gap-sm' }); const sb = MSO.sb; if (!sb) return wrap;
+    const wrap = h('div', { class: 'stack gap-sm' }); const sb = MSO.sb;
+    if (MSO.auth?.kind === 'cloudflare') { (async () => { try { const { members } = await MSO.api('GET', '/members'); const roles = ['', 'ceo', 'pm', 'accountant', 'designer']; const people = store.list('people'); const me = store.state.session.userId;
+      wrap.append(U.table([{ l: 'Login', v: m => h('div', {}, h('div', { class: 'semi', text: m.displayName || m.email }), h('div', { class: 'tiny muted', text: m.email })) }, { l: 'Role', v: m => h('select', { class: 'input', style: { height: '30px', width: 'auto' }, disabled: m.id === me, onchange: async e => { try { await MSO.api('PATCH', '/members/' + m.id, { role: e.target.value || null }); MSO.toast('Role updated', 'good'); } catch (err) { MSO.toast(err.message, 'bad'); } } }, ...roles.map(r => h('option', { value: r, text: r ? t('role_' + r) : 'No access (pending)', selected: (m.role || '') === r }))) }, { l: 'Team member', v: m => h('select', { class: 'input', style: { height: '30px', width: 'auto' }, onchange: async e => { try { await MSO.api('PATCH', '/members/' + m.id, { personId: e.target.value || null }); MSO.toast('Linked', 'good'); } catch (err) { MSO.toast(err.message, 'bad'); } } }, h('option', { value: '', text: 'Not linked' }), ...people.map(p => h('option', { value: p.id, text: p.name, selected: m.personId === p.id }))) }, { l: 'Since', v: m => fmt.date((m.createdAt || '').slice(0, 10)) }, { l: '', v: m => m.id === me ? h('span', { class: 'pill', text: 'You' }) : h('button', { class: 'btn xs ghost danger', text: 'Remove', onclick: async () => { if (await MSO.confirm('Remove ' + m.email + '\'s login?', { danger: true, ok: 'Remove' })) { await MSO.api('DELETE', '/members/' + m.id); MSO.rerender(); } } }) }], members));
+      wrap.append(h('p', { class: 'tiny muted', text: 'Link each login to a team member so time logs, assignments and the designer workspace know who they are.' })); } catch (e) { wrap.append(h('p', { class: 'small bad-text', text: e.message })); } })(); return wrap; }
+    if (!sb) return wrap;
     (async () => {
       const { data, error } = await sb.from('mso_members').select('user_id,email,role,person_id,display_name,created_at').order('created_at');
       if (error) { wrap.append(h('p', { class: 'small bad-text', text: 'Could not load members: ' + error.message })); return; }

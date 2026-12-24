@@ -1,0 +1,15 @@
+worker/
+migrations/
+node_modules/
+supabase/
+docs/
+.github/
+.git/
+.wrangler/
+wrangler.toml
+package.json
+package-lock.json
+README.md
+vercel.json
+.gitignore
+.assetsignore

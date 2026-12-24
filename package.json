@@ -1,0 +1,17 @@
+{
+  "name": "mutlaq-studio-os",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "description": "Mutlaq Studio OS — Creative Operations & Business Intelligence Platform. Powered by Kijamii.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "db:create": "wrangler d1 create mutlaq-studio-os",
+    "db:migrate": "wrangler d1 migrations apply mutlaq-studio-os --remote",
+    "db:migrate:local": "wrangler d1 migrations apply mutlaq-studio-os --local",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

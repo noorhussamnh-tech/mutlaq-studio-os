@@ -184,6 +184,18 @@
     };
   };
 
+  // Cloudflare Worker adapter: JSON API on /api, cookie session, role checks server-side.
+  MSO.CloudflareAdapter = function (api) {
+    return {
+      mode: 'cloudflare',
+      async loadAll() { return api('GET', '/data'); },
+      async save(c, doc) { await api('PUT', '/data/' + c + '/' + encodeURIComponent(doc.id), doc); },
+      async remove(c, id) { await api('DELETE', '/data/' + c + '/' + encodeURIComponent(id)); },
+      async saveSettings(s) { await api('PUT', '/settings', s); },
+      async bulk(settings, docs) { for (let i = 0; i < docs.length; i += 400) await api('POST', '/data/bulk', { settings: i === 0 ? settings : null, docs: docs.slice(i, i + 400) }); }
+    };
+  };
+
   /* ---------- Engine ---------- */
   const E = MSO.engine = {};
   const S = () => store.state;
