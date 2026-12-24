@@ -13,7 +13,7 @@
     const role = MSO.role(); const money = MSO.canSeeMoney(role); const canEdit = ['ceo', 'pm'].includes(role);
     page.append(MSO.pageHead(t('nav_brands'), 'Who we work for, what we promised them, and how each account is doing.', [canEdit ? h('button', { class: 'btn primary sm', html: icon('plus', 'sm') + ' New brand', onclick: () => MSO.newBrand() }) : null]));
     const markets = [...new Set(store.list('brands').flatMap(b => b.markets))];
-    page.append(h('div', { class: 'row wrap between' }, U.sectionTabs([{ id: 'cards', l: 'Accounts' }, { id: 'markets', l: 'Markets' }, { id: 'table', l: t('table') }], view, v => { view = v; MSO.rerender(); }), U.chips([{ v: '', l: 'All markets' }, ...markets.map(m => ({ v: m, l: m }))], market, v => { market = v; MSO.rerender(); })));
+    page.append(h('div', { class: 'row wrap between toolbar' }, U.sectionTabs([{ id: 'cards', l: 'Accounts' }, { id: 'markets', l: 'Markets' }, { id: 'table', l: t('table') }], view, v => { view = v; MSO.rerender(); }), U.chips([{ v: '', l: 'All markets' }, ...markets.map(m => ({ v: m, l: m }))], market, v => { market = v; MSO.rerender(); })));
     const brands = store.list('brands').filter(b => !market || b.markets.includes(market));
     const rows = brands.map(b => { const ps = E.projectsComputed().filter(p => p.brandId === b.id); const inv = store.list('invoices').filter(i => i.brandId === b.id && !['Draft', 'Cancelled'].includes(i.status)); const rev = E.revenueByBrand(12).find(r => r.brandId === b.id) || { revenue: 0, margin: 0, outstanding: 0 }; return { b, ps, open: ps.filter(E.isOpen), inv, rev, scope: E.brandScope(b), health: health(b, money) }; });
     if (view === 'cards') {

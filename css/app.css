@@ -388,3 +388,10 @@ select.input option{font-family:var(--font);font-weight:500;color:initial}
 
 .bell{position:relative}.bell .cnt{position:absolute;top:2px;inset-inline-end:2px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--pink);color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center;line-height:1}
 .notif{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:10px 12px;border-radius:12px;cursor:pointer;border:1px solid transparent}.notif:hover{background:var(--sunk)}.notif.unread{background:var(--accent-soft);border-color:color-mix(in oklab,var(--accent) 20%,transparent)}.notif .dot{width:9px;height:9px;border-radius:50%;margin-top:6px}
+
+/* one voice for every control bar: the heading face, bold, 14px, like the Overview filters */
+.tabs button,.toolbar select.input,.toolbar input.input,.toolbar .chip,.chips .chip,.filterbar select,.filterbar input{font-family:var(--font-head);font-weight:700;font-size:14px;letter-spacing:-.01em}
+.tabs button{padding:7px 14px;font-size:14px}.tabs button[aria-selected="true"]{color:var(--ink)}
+.toolbar select.input,.toolbar input.input{height:38px;color:var(--ink)}.toolbar input.input::placeholder{font-family:var(--font);font-weight:500}
+.toolbar .chip,.chips .chip{padding:7px 14px;height:36px;display:inline-flex;align-items:center}
+html[lang="ar"] .tabs button,html[lang="ar"] .toolbar select.input,html[lang="ar"] .toolbar .chip,html[lang="ar"] .chips .chip{font-family:var(--font-head-ar)}
