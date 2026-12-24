@@ -1,4 +1,4 @@
-# Mutlaq Studio OS
+# Mutlaq Studio Absolute Wizzard
 
 **Creative Operations & Business Intelligence Platform**
 *Design. Impress. Measure impact.*

@@ -1,4 +1,4 @@
-/* Mutlaq Studio OS — demo workspace.
+/* Mutlaq Studio Absolute Wizzard — demo workspace.
    Deterministic sample data so the app opens in a realistic state before a studio
    connects its own records. Every figure here is illustrative and is labelled
    "Demo data" in the interface. Nothing in this file is a real client, invoice or person. */

@@ -1,4 +1,4 @@
--- Mutlaq Studio OS — Supabase schema
+-- Mutlaq Studio Absolute Wizzard — Supabase schema
 -- Run once in the SQL editor of a fresh Supabase project (or: supabase db push).
 -- Model: one table per collection holding a jsonb document plus a few indexed columns used by row-level security.
 -- Roles: ceo | pm | accountant | designer. Designers never read finance tables. First confirmed user becomes ceo.

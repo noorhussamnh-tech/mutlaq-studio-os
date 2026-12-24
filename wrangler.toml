@@ -1,4 +1,4 @@
-# Mutlaq Studio OS on Cloudflare: one Worker serves the static site and the /api backend; D1 holds the data.
+# Mutlaq Studio Absolute Wizzard on Cloudflare: one Worker serves the static site and the /api backend; D1 holds the data.
 name = "mutlaq-studio-os"
 main = "worker/index.js"
 compatibility_date = "2025-06-01"
