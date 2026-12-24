@@ -136,7 +136,16 @@ async function api(request, env, url) {
   if (path === '/auth/logout' && method === 'POST') { const token = readToken(request); if (token) await env.DB.prepare('delete from sessions where token = ?').bind(token).run(); return json({ ok: true }, 200, { 'set-cookie': clearCookie() }); }
 
   const user = await currentUser(request, env);
-  if (path === '/auth/me') { if (!user) return json({ user: null }, 401); return json({ user: publicUser(user) }); }
+  if (path === '/auth/me') {
+    if (!user) return json({ user: null }, 401);
+    if (user.role && !user.personId) { // accounts created before team records were automatic: create one now
+      const people = (await env.DB.prepare("select id, data from docs where collection = 'people'").all()).results.map(parse);
+      const match = people.find(p => (p.email || '').toLowerCase() === user.email.toLowerCase()); let pid = match ? match.id : null;
+      if (!pid) { pid = 'p-' + randomToken().slice(0, 8); await env.DB.prepare(UPSERT).bind(...rowFor('people', { id: pid, name: user.displayName || user.email.split('@')[0], nameAr: '', role: user.role, title: user.requestedTitle || (user.role === 'ceo' ? 'CEO / Studio Director' : user.role), email: user.email, capacity: user.role === 'ceo' ? 20 : 40, costRate: DEFAULT_RATE[user.role], color: COLORS[people.length % COLORS.length], skills: [], leave: [], team: user.requestedTeam || null })).run(); }
+      await env.DB.prepare('update users set person_id = ? where id = ?').bind(pid, user.id).run(); user.personId = pid;
+    }
+    return json({ user: publicUser(user) });
+  }
   if (!user) throw fail('Sign in required.', 401);
   if (path === '/auth/password' && method === 'POST') { const b = await readBody(request); const u = await env.DB.prepare('select * from users where id = ?').bind(user.id).first(); const { hash } = await hashPassword(String(b.current || ''), u.salt); if (!timingSafeEqual(hash, u.pass_hash)) throw fail('Current password is incorrect.', 401); if (String(b.next || '').length < 8) throw fail('New password must be at least 8 characters.'); const n = await hashPassword(String(b.next)); await env.DB.prepare('update users set pass_hash = ?, salt = ? where id = ?').bind(n.hash, n.salt, user.id).run(); return json({ ok: true }); }
 

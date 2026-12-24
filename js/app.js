@@ -194,7 +194,7 @@
     if (!me || !me.user) { if (!MSO.auth.catalogue) await MSO.auth.loadCatalogue(); renderAuth(); return; }
     const u = me.user; if (!u.role) { renderPending(u); return; }
     await store.init(MSO.CloudflareAdapter(MSO.api));
-    if (!store.state.settings) { store.state.settings = JSON.parse(JSON.stringify(window.DEMO_DATA.settings)); store.state.settings.studio.name = 'Your studio'; }
+    if (!store.state.settings) { const d = JSON.parse(JSON.stringify(window.DEMO_DATA.settings)); Object.assign(d, { bankAccounts: [], holidays: [], allowedSenders: [] }); d.studio = Object.assign(d.studio, { name: 'Your studio', nameAr: '', legalName: '', address: '', taxId: '', email: u.email, phone: '' }); store.state.settings = d; if (u.role === 'ceo') { try { await store.adapter.saveSettings(d); } catch (e) {} } }
     setSession({ personId: u.personId, role: u.role, email: u.email, name: u.displayName || u.email, userId: u.id, source: 'cloudflare' });
     await MSO.gmail.init();
     renderShell();
