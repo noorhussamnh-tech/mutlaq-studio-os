@@ -146,7 +146,7 @@
     MSO.setLang(MSO.lang());
     // 1. claude.ai hosted page with shared database?
     if (window.claude?.use) {
-      try { const db = await Promise.race([window.claude.use('db'), new Promise(r => setTimeout(() => r(null), 8000))]); if (db) { const adapter = MSO.ArtifactAdapter(db); const data = await adapter.loadAll(); if (data.projects && data.projects.length) { await store.init({ mode: 'artifact', loadAll: async () => data, save: adapter.save, remove: adapter.remove, saveSettings: adapter.saveSettings }); } } } catch (e) { console.warn('artifact db unavailable', e); }
+      try { const db = await Promise.race([window.claude.use('db'), new Promise(r => setTimeout(() => r(null), 8000))]); if (db) { MSO.artifactDb = db; const adapter = MSO.ArtifactAdapter(db); const data = await adapter.loadAll(); if (data.projects && data.projects.length) { await store.init({ mode: 'artifact', loadAll: async () => data, save: adapter.save, remove: adapter.remove, saveSettings: adapter.saveSettings }); } } } catch (e) { console.warn('artifact db unavailable', e); }
     }
     // 2. Supabase site?
     if (!store.state.ready && CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY) {
