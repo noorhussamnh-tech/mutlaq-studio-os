@@ -1,0 +1,73 @@
+/* Brands & Markets — client profiles, contracts, scope vs delivery, commercial health. */
+(function () {
+  const MSO = window.MSO; const { h, t, fmt, esc, store, engine: E, ui: U, charts: C, icon } = MSO;
+  let view = 'cards', market = '';
+  const health = (b, money) => { // Red / Amber / Green only
+    const ps = E.projectsComputed().filter(p => p.brandId === b.id && E.isOpen(p)); const risk = ps.some(p => p.c.risk.level === 'critical') ? 2 : ps.some(p => p.c.risk.level === 'high') ? 1 : 0;
+    const inv = store.list('invoices').filter(i => i.brandId === b.id); const over = inv.filter(i => E.effectiveStatus(i) === 'Overdue'); const oldest = Math.max(0, ...over.map(i => MSO.daysBetween(i.dueDate, MSO.today())));
+    const pay = money ? (oldest > 45 ? 2 : over.length ? 1 : 0) : 0; const renew = b.renewalDate && MSO.daysBetween(MSO.today(), b.renewalDate) <= 30 && MSO.daysBetween(MSO.today(), b.renewalDate) >= 0 ? 1 : 0;
+    const score = Math.max(risk, pay, renew); return score === 2 ? 'Red' : score === 1 ? 'Amber' : 'Green';
+  };
+  const healthPill = v => h('span', { class: 'pill ' + ({ Red: 'bad', Amber: 'warn', Green: 'good' }[v]), text: v });
+  MSO.views.brands = { render(page) {
+    const role = MSO.role(); const money = MSO.canSeeMoney(role); const canEdit = ['ceo', 'pm'].includes(role);
+    page.append(MSO.pageHead(t('nav_brands'), 'Who we work for, what we promised them, and how each account is doing.', [canEdit ? h('button', { class: 'btn primary sm', html: icon('plus', 'sm') + ' New brand', onclick: () => MSO.newBrand() }) : null]));
+    const markets = [...new Set(store.list('brands').flatMap(b => b.markets))];
+    page.append(h('div', { class: 'row wrap between' }, U.sectionTabs([{ id: 'cards', l: 'Accounts' }, { id: 'markets', l: 'Markets' }, { id: 'table', l: t('table') }], view, v => { view = v; MSO.rerender(); }), U.chips([{ v: '', l: 'All markets' }, ...markets.map(m => ({ v: m, l: m }))], market, v => { market = v; MSO.rerender(); })));
+    const brands = store.list('brands').filter(b => !market || b.markets.includes(market));
+    const rows = brands.map(b => { const ps = E.projectsComputed().filter(p => p.brandId === b.id); const inv = store.list('invoices').filter(i => i.brandId === b.id && !['Draft', 'Cancelled'].includes(i.status)); const rev = E.revenueByBrand(12).find(r => r.brandId === b.id) || { revenue: 0, margin: 0, outstanding: 0 }; return { b, ps, open: ps.filter(E.isOpen), inv, rev, scope: E.brandScope(b), health: health(b, money) }; });
+    if (view === 'cards') {
+      const grid = h('div', { class: 'grid c3' });
+      rows.sort((a, b) => b.rev.revenue - a.rev.revenue).forEach(r => { const b = r.b; grid.append(h('div', { class: 'card brandcard', onclick: () => MSO.openBrand(b.id) },
+        h('div', { class: 'row between' }, h('div', { class: 'row' }, h('span', { class: 'blogo', style: { background: b.brandColor }, text: b.name[0] }), h('div', {}, h('div', { class: 'semi', text: MSO.isRTL() && b.nameAr ? b.nameAr : b.name }), h('div', { class: 'tiny muted', text: b.client + ' · ' + b.markets.join(', ') }))), healthPill(r.health)),
+        h('div', { class: 'row wrap gap-sm small mt-sm' }, h('span', { class: 'pill', text: b.contractType }), b.renewalDate ? h('span', { class: 'pill ' + (MSO.daysBetween(MSO.today(), b.renewalDate) <= 30 ? 'warn' : ''), text: 'Renews ' + fmt.date(b.renewalDate) }) : null, h('span', { class: 'pill', text: r.open.length + ' open' })),
+        h('dl', { class: 'kv compact mt-sm' }, h('dt', { text: 'Owner' }), h('dd', {}, U.personName(b.accountOwner)), money ? h('dt', { text: 'Revenue 12m' }) : null, money ? h('dd', { class: 'num', text: fmt.money(r.rev.revenue, null, { compact: true }) + ' · ' + fmt.pct(r.rev.margin) + ' margin' }) : null, money ? h('dt', { text: 'Outstanding' }) : null, money ? h('dd', { class: 'num ' + (r.rev.outstanding ? 'bold' : ''), text: fmt.money(r.rev.outstanding, null, { compact: true }) }) : null, b.contractType === 'retainer' ? h('dt', { text: 'This month' }) : null, b.contractType === 'retainer' ? h('dd', {}, h('div', { class: 'row' }, U.progress(r.scope.committed ? r.scope.delivered / r.scope.committed * 100 : 0), h('span', { class: 'tiny num', text: r.scope.delivered + '/' + r.scope.committed + ' assets' }))) : null))); });
+      page.append(grid);
+    } else if (view === 'markets') {
+      const byM = {}; rows.forEach(r => r.b.markets.forEach(m => (byM[m] = byM[m] || []).push(r)));
+      const grid = h('div', { class: 'grid c2' });
+      for (const [m, rs] of Object.entries(byM)) { const reg = money ? E.revenueByRegion(12).find(x => x.region === m) : null; const card = U.card(m, null, h('span', { class: 'muted small', text: rs.length + ' brands' })); if (reg) card.append(h('div', { class: 'tiles' }, U.tile({ k: 'Revenue 12m', v: fmt.money(reg.revenue, null, { compact: true }) }), U.tile({ k: 'Margin', v: fmt.pct(reg.margin), cls: reg.margin < 20 ? 'bad' : 'good' }), U.tile({ k: 'Open projects', v: String(rs.reduce((a, r) => a + r.open.filter(p => p.market === m).length, 0)) }))); rs.forEach(r => card.append(h('div', { class: 'row between small', style: { padding: '7px 0', borderTop: '1px solid var(--rule)', cursor: 'pointer' }, onclick: () => MSO.openBrand(r.b.id) }, U.brandChip(r.b), h('span', { class: 'muted', text: r.b.currency + ' · ' + r.b.contractType }), healthPill(r.health)))); grid.append(card); }
+      page.append(grid);
+    } else {
+      const cols = [{ l: 'Brand', v: r => U.brandChip(r.b) }, { l: 'Client', v: r => r.b.client }, { l: 'Markets', v: r => r.b.markets.join(', ') }, { l: 'Contract', v: r => r.b.contractType + (r.b.retainerValue && money ? ' · ' + fmt.money(r.b.retainerValue, r.b.currency, { compact: true }) + '/mo' : '') }, { l: 'Owner', v: r => U.personName(r.b.accountOwner) }, { l: 'Open', r: true, v: r => r.open.length }, { l: 'Renewal', nowrap: true, v: r => r.b.renewalDate ? fmt.date(r.b.renewalDate) : '—' }, { l: 'Health', v: r => healthPill(r.health) }];
+      if (money) cols.splice(6, 0, { l: 'Revenue 12m', r: true, v: r => U.money(r.rev.revenue, null, { compact: true }) }, { l: 'Margin', r: true, v: r => U.pct(r.rev.margin) }, { l: 'Outstanding', r: true, v: r => U.money(r.rev.outstanding, null, { compact: true }) });
+      page.append(U.table(cols, rows, { onRow: r => MSO.openBrand(r.b.id) }));
+    }
+    page.append(h('p', { class: 'tiny muted', text: 'Health is Red / Amber / Green from open-project risk' + (money ? ', overdue receivables' : '') + ' and renewals due within 30 days.' }));
+  } };
+
+  MSO.openBrand = function (id) {
+    let b = store.get('brands', id); if (!b) return MSO.toast('Brand not found', 'bad');
+    const role = MSO.role(); const money = MSO.canSeeMoney(role); const canEdit = ['ceo', 'pm'].includes(role);
+    const dr = MSO.drawer({ title: h('div', { class: 'row' }, h('span', { class: 'blogo lg', style: { background: b.brandColor }, text: b.name[0] }), h('div', {}, h('h2', { text: b.name }), h('div', { class: 'muted small', text: b.client + ' · ' + b.industry + ' · ' + b.markets.join(', ') }))), body: draw, actions: [canEdit ? h('button', { class: 'btn sm', text: t('edit'), onclick: () => MSO.newBrand(b) }) : null] });
+    const unsub = store.subscribe(ev => { if (['brands', 'projects', 'invoices'].includes(ev.collection)) { b = store.get('brands', id); if (b) dr.rerender(draw); } });
+    function draw(body) {
+      b = store.get('brands', id); const ps = E.projectsComputed().filter(p => p.brandId === id); const open = ps.filter(E.isOpen); const inv = store.list('invoices').filter(i => i.brandId === id).sort((a, b) => b.issueDate.localeCompare(a.issueDate)); const rev = E.revenueByBrand(12).find(r => r.brandId === id); const stats = E.clientPaymentStats(id); const scope = E.brandScope(b);
+      body.append(h('div', { class: 'row wrap' }, healthPill(health(b, money)), h('span', { class: 'pill', text: b.contractType }), h('span', { class: 'pill', text: b.currency }), b.renewalDate ? h('span', { class: 'pill ' + (MSO.daysBetween(MSO.today(), b.renewalDate) <= 30 ? 'warn' : ''), text: 'Renewal ' + fmt.dateLong(b.renewalDate) }) : null, h('span', { class: 'grow' }), U.linkBtn(b.guidelinesUrl, 'Guidelines', 'drive'), U.linkBtn(b.driveUrl, 'Drive', 'drive')));
+      const tiles = h('div', { class: 'tiles' }, U.tile({ k: 'Open projects', v: String(open.length), n: ps.length + ' total' }), U.tile({ k: 'At risk', v: String(open.filter(p => ['high', 'critical'].includes(p.c.risk.level)).length), cls: open.some(p => p.c.risk.level === 'critical') ? 'bad' : '' }));
+      if (b.contractType === 'retainer') tiles.append(U.tile({ k: 'Scope this month', v: scope.delivered + '<small>/' + scope.committed + '</small>', n: 'assets delivered vs committed', cls: scope.committed && scope.delivered / scope.committed < 0.5 && MSO.now().getDate() > 20 ? 'warn' : '' }));
+      if (money) tiles.append(U.tile({ k: 'Revenue 12m', v: fmt.money(rev?.revenue || 0, null, { compact: true }), n: fmt.pct(rev?.margin || 0) + ' margin' }), U.tile({ k: 'Outstanding', v: fmt.money(rev?.outstanding || 0, null, { compact: true }), cls: inv.some(i => E.effectiveStatus(i) === 'Overdue') ? 'bad' : '', n: inv.filter(i => E.effectiveStatus(i) === 'Overdue').length + ' overdue' }), U.tile({ k: 'Pays in', v: fmt.num(stats.avgDelay > 0 ? stats.avgDelay : 0) + '<small> days late</small>', n: fmt.pct(stats.onTime * 100) + ' on time · ' + stats.count + ' invoices', cls: stats.avgDelay > 20 ? 'warn' : '' }), b.retainerValue ? U.tile({ k: 'Retainer', v: fmt.money(b.retainerValue, b.currency, { compact: true }) + '<small>/mo</small>', n: fmt.date(b.contractStart) + ' → ' + fmt.date(b.contractEnd) }) : null);
+      body.append(tiles);
+      const kv = h('dl', { class: 'kv' }); const row = (k, v) => kv.append(h('dt', { text: k }), h('dd', {}, v));
+      row('Account owner', U.personName(b.accountOwner)); row('Contacts', h('div', { class: 'stack gap-sm' }, ...(b.contacts || []).map(c => h('div', { class: 'small' }, h('b', { text: c.name }), ' · ', c.role, ' · ', h('a', { href: 'mailto:' + c.email, text: c.email })))));
+      if (b.monthlyCommitments?.length) row('Monthly commitments', h('div', { class: 'row wrap gap-sm' }, ...b.monthlyCommitments.map(c => h('span', { class: 'pill', text: c.qty + ' ' + c.type }))));
+      if (b.notes) row('Notes', canEdit ? U.inlineEdit(b.notes, v => store.upsert('brands', { id, notes: v })) : b.notes);
+      body.append(kv);
+      body.append(U.card('Projects', U.table([{ l: 'Project', v: p => h('div', {}, h('div', { class: 'semi', text: p.name }), h('div', { class: 'tiny muted', text: p.code + ' · ' + p.type })) }, { l: 'Stage', v: p => U.stagePill(p.stage) }, { l: 'Team', v: p => U.avatars(p.designerIds) }, { l: 'Deadline', nowrap: true, v: p => fmt.date(p.clientDeadline) }, { l: 'Risk', v: p => U.riskPill(p.c.risk) }], ps.sort((a, b) => (E.isOpen(b) - E.isOpen(a)) || a.clientDeadline.localeCompare(b.clientDeadline)), { onRow: p => MSO.openProject(p.id) }), canEdit ? h('button', { class: 'btn xs', text: '+ Project', onclick: () => MSO.newProject({ brandId: id, market: b.markets[0] }) }) : null));
+      if (money) { body.append(U.card('Invoices', U.table([{ l: 'Number', v: i => h('span', { class: 'mono', text: i.number }) }, { l: 'Issued', nowrap: true, v: i => fmt.date(i.issueDate) }, { l: 'Due', nowrap: true, v: i => fmt.date(i.dueDate) }, { l: 'Total', r: true, v: i => U.money(i.total, i.currency) }, { l: 'Status', v: i => U.invPill(i) }], inv.slice(0, 12), { onRow: i => MSO.openInvoice(i.id) }), h('div', { class: 'row mt-sm' }, h('button', { class: 'btn xs', text: '+ Invoice', onclick: () => MSO.newInvoice({ brandId: id }) }), h('button', { class: 'btn xs ghost', text: 'All invoices', onclick: () => { dr.close(); MSO.go('finance-invoices'); } }))));
+        const ms = E.months(12); const series = ms.map(m => inv.filter(i => E.monthKey(i.issueDate) === m && !['Draft', 'Cancelled'].includes(i.status)).reduce((a, i) => a + E.invoiceSubBase(i), 0)); body.append(U.card('Revenue trend (12 months)', C.lines({ labels: ms.map(fmt.month), series: [{ name: 'Invoiced', values: series }], height: 160, label: 'Brand revenue trend' }))); }
+    }
+    dr.el.closest('.scrim').addEventListener('closed', unsub);
+  };
+  MSO.newBrand = async function (existing) {
+    const people = store.list('people').filter(p => ['pm', 'ceo'].includes(p.role));
+    const v = await MSO.prompt(existing ? 'Edit brand' : 'New brand / client', [
+      { k: 'name', label: 'Brand name', required: true }, { k: 'nameAr', label: 'Arabic name' }, { k: 'client', label: 'Client (legal entity)', required: true }, { k: 'industry', label: 'Industry' }, { k: 'brandColor', label: 'Brand colour', type: 'color' },
+      { k: 'markets', label: 'Markets', type: 'multiselect', options: ['KSA', 'UAE', 'EG', 'KW', 'QA', 'BH', 'OM'].map(m => ({ v: m, l: m })), full: true }, { k: 'currency', label: 'Billing currency', type: 'select', options: Object.keys(store.state.settings.fx).map(c => ({ v: c, l: c })) }, { k: 'accountOwner', label: 'Account owner', type: 'select', options: people.map(p => ({ v: p.id, l: p.name })) },
+      { k: 'contractType', label: 'Contract type', type: 'select', options: ['retainer', 'project', 'framework'].map(x => ({ v: x, l: x })) }, { k: 'retainerValue', label: 'Monthly retainer value', type: 'number' }, { k: 'contractStart', label: 'Contract start', type: 'date' }, { k: 'contractEnd', label: 'Contract end', type: 'date' }, { k: 'renewalDate', label: 'Renewal date', type: 'date' },
+      { k: 'contactName', label: 'Primary contact' }, { k: 'contactEmail', label: 'Contact email', type: 'email' }, { k: 'guidelinesUrl', label: 'Brand guidelines link', full: true }, { k: 'driveUrl', label: 'Drive folder', full: true }, { k: 'notes', label: 'Notes', type: 'textarea', full: true }
+    ], Object.assign({ brandColor: '#345CFF', currency: store.state.settings.studio.currency, contractType: 'project', markets: ['KSA'] }, existing || {}, existing?.contacts?.[0] ? { contactName: existing.contacts[0].name, contactEmail: existing.contacts[0].email } : {}), { wide: true });
+    if (!v) return; const { contactName, contactEmail, ...rest } = v; const contacts = contactName ? [Object.assign({}, existing?.contacts?.[0] || { role: 'Primary contact' }, { name: contactName, email: contactEmail })] : (existing?.contacts || []);
+    const saved = await store.upsert('brands', Object.assign({ id: existing?.id }, rest, { contacts })); store.log((existing ? 'Updated' : 'Created') + ' brand ' + v.name); MSO.toast('Saved', 'good'); if (!existing) MSO.openBrand(saved.id);
+  };
+})();

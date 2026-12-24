@@ -1,0 +1,350 @@
+/* Mutlaq Studio OS — application shell: boot, auth, session, routing, palette, quick create, modals. */
+(function () {
+  'use strict';
+  const MSO = window.MSO; const { h, t, fmt, esc, store, engine: E, icon } = MSO;
+  const CFG = window.MSO_CONFIG || {};
+  MSO.views = {};
+  MSO.ui = {};
+  const NAV = [
+    { id: 'overview', icon: 'overview' }, { id: 'pipeline', icon: 'pipeline' }, { id: 'workspace', icon: 'workspace' }, { id: 'review', icon: 'review' },
+    { id: 'brands', icon: 'brands' }, { id: 'resources', icon: 'resources' }, { id: 'calendar', icon: 'calendar' }, { id: 'finance', icon: 'finance' },
+    { id: 'bi', icon: 'bi' }, { id: 'integrations', icon: 'integrations' }, { id: 'settings', icon: 'settings' }
+  ];
+  const ROLE_HOME = { ceo: 'overview', pm: 'pipeline', accountant: 'finance', designer: 'workspace' };
+
+  /* ---------- theme ---------- */
+  let theme = 'system'; try { theme = localStorage.getItem('mso.theme') || 'system'; } catch (e) {}
+  MSO.setTheme = (v) => { theme = v; try { localStorage.setItem('mso.theme', v); } catch (e) {} if (v === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', v); };
+  MSO.theme = () => theme;
+  MSO.isDark = () => theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+
+  /* ---------- toasts / modals / drawers ---------- */
+  MSO.toast = (msg, kind = '') => { const el = h('div', { class: 'toast ' + kind, text: msg }); document.getElementById('toasts').append(el); setTimeout(() => { el.style.opacity = 0; el.style.transition = 'opacity .3s'; setTimeout(() => el.remove(), 300); }, 3200); };
+  let openLayers = [];
+  function layer(el) { document.body.append(el); openLayers.push(el); const esc_ = (e) => { if (e.key === 'Escape') { close(); } }; const close = () => { el.remove(); openLayers = openLayers.filter(x => x !== el); document.removeEventListener('keydown', esc_); el.dispatchEvent(new Event('closed')); }; document.addEventListener('keydown', esc_); return close; }
+  MSO.modal = function ({ title, body, footer, wide, narrow, onClose }) {
+    const scrim = h('div', { class: 'scrim' }); const box = h('div', { class: 'modal' + (wide ? ' wide' : '') + (narrow ? ' narrow' : ''), role: 'dialog', 'aria-modal': 'true' });
+    const closeBtn = h('button', { class: 'iconbtn', 'aria-label': t('close'), html: icon('x') });
+    box.append(h('div', { class: 'mhead' }, h('h2', { text: title }), closeBtn));
+    const mb = h('div', { class: 'mbody' }); box.append(mb); if (typeof body === 'function') body(mb); else mb.append(body);
+    if (footer) { const mf = h('div', { class: 'mfoot' }); mf.append(...(Array.isArray(footer) ? footer : [footer])); box.append(mf); }
+    scrim.append(box); const close = layer(scrim); scrim.addEventListener('closed', () => onClose && onClose());
+    closeBtn.onclick = close; scrim.addEventListener('mousedown', e => { if (e.target === scrim) close(); });
+    setTimeout(() => { const f = box.querySelector('input,select,textarea,button.primary'); f && f.focus(); }, 30);
+    return { close, el: box, body: mb };
+  };
+  MSO.drawer = function ({ title, subtitle, body, actions }) {
+    const scrim = h('div', { class: 'scrim', style: { placeItems: 'stretch', padding: 0, background: 'rgba(16,24,47,.25)' } });
+    const d = h('div', { class: 'drawer', role: 'dialog' }); const closeBtn = h('button', { class: 'iconbtn', 'aria-label': t('close'), html: icon('x') });
+    const head = h('div', { class: 'dhead' }, h('div', { class: 'grow' }, typeof title === 'string' ? h('h2', { text: title }) : title, subtitle ? (typeof subtitle === 'string' ? h('div', { class: 'muted small mt-sm', text: subtitle }) : subtitle) : null), h('div', { class: 'row' }, ...(actions || []), closeBtn));
+    const db = h('div', { class: 'dbody' }); d.append(head, db); if (typeof body === 'function') body(db); else db.append(body);
+    scrim.append(d); const close = layer(scrim); closeBtn.onclick = close; scrim.addEventListener('mousedown', e => { if (e.target === scrim) close(); });
+    return { close, el: d, body: db, rerender: (fn) => { db.innerHTML = ''; fn(db); } };
+  };
+  MSO.confirm = (msg, { ok = 'OK', danger = false } = {}) => new Promise(res => { const m = MSO.modal({ title: msg, narrow: true, body: h('div'), footer: [h('button', { class: 'btn', text: t('cancel'), onclick: () => { m.close(); res(false); } }), h('button', { class: 'btn primary' + (danger ? ' danger' : ''), text: ok, onclick: () => { m.close(); res(true); } })], onClose: () => res(false) }); });
+  MSO.prompt = (title, fields, values = {}, { ok, wide } = {}) => new Promise(res => { const f = MSO.form(fields, values); let done = false; const m = MSO.modal({ title, wide, body: f.el, footer: [h('button', { class: 'btn', text: t('cancel'), onclick: () => m.close() }), h('button', { class: 'btn primary', text: ok || t('save'), onclick: () => { if (!f.el.reportValidity || f.el.reportValidity()) { done = true; const v = f.values(); m.close(); res(v); } } })], onClose: () => { if (!done) res(null); } }); });
+
+  /* ---------- forms ---------- */
+  // fields: [{k, label, type:'text'|'number'|'date'|'select'|'textarea'|'multiselect'|'checkbox', options:[{v,l}], required, step, full, placeholder, help}]
+  MSO.form = function (fields, values = {}) {
+    const el = h('form', { class: 'form', onsubmit: e => e.preventDefault() }); const inputs = {};
+    for (const f of fields) {
+      let input;
+      const v = values[f.k];
+      if (f.type === 'select') { input = h('select', { class: 'input', id: 'f_' + f.k }, ...(f.options || []).map(o => h('option', { value: o.v, selected: String(o.v) === String(v ?? '') }, o.l))); }
+      else if (f.type === 'multiselect') { input = h('div', { class: 'chips', id: 'f_' + f.k }); const sel = new Set(v || []); for (const o of f.options || []) { const c = h('button', { type: 'button', class: 'chip' + (sel.has(o.v) ? ' on' : ''), text: o.l, onclick: () => { c.classList.toggle('on'); } }); c.dataset.v = o.v; input.append(c); } input.values = () => [...input.querySelectorAll('.chip.on')].map(c => c.dataset.v); }
+      else if (f.type === 'textarea') input = h('textarea', { class: 'input', id: 'f_' + f.k, placeholder: f.placeholder || '', text: v ?? '', rows: f.rows || 3 });
+      else if (f.type === 'file') { input = h('input', { class: 'input', id: 'f_' + f.k, type: 'file', accept: f.accept || '' }); input._val = ''; input.addEventListener('change', () => { const file = input.files && input.files[0]; if (!file) { input._val = ''; return; } if (file.size > 1.5e6 && !f.asText) { MSO.toast('Preview must be under 1.5 MB', 'bad'); input.value = ''; return; } const r = new FileReader(); r.onload = () => { input._val = r.result; }; if (f.asText) r.readAsText(file); else r.readAsDataURL(file); }); }
+      else if (f.type === 'color') input = h('input', { class: 'input color', id: 'f_' + f.k, type: 'color', value: v || '#345CFF' });
+      else if (f.type === 'checkbox') { input = h('button', { type: 'button', class: 'switch' + (v ? ' on' : ''), id: 'f_' + f.k, role: 'switch', 'aria-checked': String(!!v), onclick: () => { input.classList.toggle('on'); input.setAttribute('aria-checked', input.classList.contains('on')); } }); }
+      else input = h('input', { class: 'input', id: 'f_' + f.k, type: f.type || 'text', value: v ?? '', placeholder: f.placeholder || '', step: f.step, min: f.min, required: f.required });
+      inputs[f.k] = { f, input };
+      el.append(h('div', { class: 'field' + (f.full ? ' full' : '') }, h('label', { for: 'f_' + f.k, text: f.label + (f.required ? ' *' : '') }), input, f.help ? h('div', { class: 'tiny muted', text: f.help }) : null));
+    }
+    return { el, inputs, values() { const out = {}; for (const [k, { f, input }] of Object.entries(inputs)) { if (f.type === 'multiselect') out[k] = input.values(); else if (f.type === 'checkbox') out[k] = input.classList.contains('on'); else if (f.type === 'number') out[k] = input.value === '' ? null : Number(input.value); else if (f.type === 'file') out[k] = input._val || ''; else out[k] = input.value; } return out; } };
+  };
+
+  /* ---------- shared UI pieces ---------- */
+  const U = MSO.ui;
+  U.avatar = (p, size = '') => { const person = typeof p === 'string' ? E.person(p) : p; return h('span', { class: 'avatar ' + size, style: { background: person?.color || 'var(--ink)' }, title: person?.name || '', text: fmt.initials(person?.name || '?') }); };
+  U.avatars = (ids) => h('span', { class: 'avstack' }, ...(ids || []).slice(0, 4).map(id => U.avatar(id, 'sm')));
+  U.brandChip = (b) => { const brand = typeof b === 'string' ? E.brand(b) : b; return h('span', { class: 'brandchip' }, h('i', { style: { background: brand?.brandColor || 'var(--ink-faint)' } }), MSO.isRTL() && brand?.nameAr ? brand.nameAr : (brand?.name || '—')); };
+  U.riskPill = (risk) => h('span', { class: 'pill ' + ({ critical: 'bad', high: 'pink', medium: 'warn', low: 'good' }[risk.level]), title: risk.reasons.join('. ') }, h('i'), t(risk.level));
+  const STAGE_CLS = { 'New Request': '', 'Brief Received': '', 'Scope Confirmed': 'info', 'Assigned': 'info', 'In Progress': 'accent', 'Internal Review': 'warn', 'Client Review': 'pink', 'Revisions': 'warn', 'Approved': 'good', 'Delivered': 'good', 'Closed': 'ink' };
+  U.stagePill = (stage) => h('span', { class: 'pill ' + (STAGE_CLS[stage] || ''), text: stage });
+  const INV_CLS = { Draft: '', Issued: 'info', 'Partially Paid': 'warn', Paid: 'good', Overdue: 'bad', Cancelled: '' };
+  U.invPill = (inv) => { const s = E.effectiveStatus(inv); return h('span', { class: 'pill ' + (INV_CLS[s] || ''), text: s }); };
+  U.progress = (v, cls = '') => h('div', { class: 'prog ' + cls, title: v + '%' }, h('span', { style: { width: Math.min(100, v || 0) + '%' } }));
+  U.money = (v, cur, opts) => h('span', { class: 'num', text: fmt.money(v, cur, opts) });
+  U.hidden = () => h('span', { class: 'faint', title: 'Hidden for your role', html: icon('lock', 'sm') });
+  U.tile = ({ k, v, n, cls = '', spark, delta, onclick }) => { const el = h('div', { class: 'tile ' + cls, onclick }, h('div', { class: 'k', text: k }), h('div', { class: 'v', html: v + (delta != null ? `<span class="delta ${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '▲' : '▼'} ${esc(fmt.num(Math.abs(delta), 1))}%</span>` : '') }), n ? h('div', { class: 'n', text: n }) : null); if (spark) el.insertAdjacentHTML('beforeend', MSO.charts.spark(spark)); if (onclick) el.style.cursor = 'pointer'; return el; };
+  U.card = (title, body, extra) => { const c = h('div', { class: 'card' }); if (title) c.append(h('div', { class: 'cardhead' }, h('h3', { text: title }), extra || null)); if (typeof body === 'string') c.insertAdjacentHTML('beforeend', body); else if (body) c.append(body); return c; };
+  U.table = (cols, rows, { onRow, foot, empty } = {}) => {
+    const wrap = h('div', { class: 'tablewrap' }); if (!rows.length) { wrap.append(h('div', { class: 'empty', text: empty || t('empty') })); return wrap; }
+    const table = h('table'); table.append(h('thead', {}, h('tr', {}, ...cols.map(c => h('th', { class: c.r ? 'r' : '', text: c.l })))));
+    const tb = h('tbody'); for (const r of rows) { const tr = h('tr', { class: onRow ? 'click' : '' }); for (const c of cols) { const cell = c.v(r); tr.append(h('td', { class: (c.r ? 'r ' : '') + (c.nowrap ? 'nowrap ' : '') + (c.cls || '') }, cell == null ? '—' : cell)); } if (onRow) tr.onclick = (e) => { if (e.target.closest('button,a,input,select,[contenteditable]')) return; onRow(r); }; tb.append(tr); }
+    table.append(tb); if (foot) table.append(h('tfoot', {}, h('tr', {}, ...cols.map(c => h('td', { class: c.r ? 'r' : '' }, foot[c.k] ?? ''))))); wrap.append(table); return wrap;
+  };
+  U.inlineEdit = (value, onSave, { type = 'text', fmtFn } = {}) => { const el = h('span', { class: 'inline-edit', contenteditable: 'true', spellcheck: 'false', text: fmtFn ? fmtFn(value) : (value ?? '') }); el.addEventListener('focus', () => { el.textContent = value ?? ''; }); el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } if (e.key === 'Escape') { el.textContent = fmtFn ? fmtFn(value) : value; el.blur(); } }); el.addEventListener('blur', () => { const raw = el.textContent.trim(); const v = type === 'number' ? Number(raw.replace(/[^\d.-]/g, '')) : raw; if (String(v) !== String(value) && !(type === 'number' && isNaN(v))) { value = v; onSave(v); } el.textContent = fmtFn ? fmtFn(value) : value; }); return el; };
+  U.empty = (msg) => h('div', { class: 'empty', text: msg || t('empty') });
+  U.linkBtn = (href, label, ic) => href ? h('a', { class: 'btn sm', href, target: '_blank', rel: 'noopener', html: icon(ic || 'link', 'sm') + ' ' + esc(label) }) : null;
+  U.sectionTabs = (tabs, active, onPick) => h('div', { class: 'tabs', role: 'tablist' }, ...tabs.map(tb => h('button', { role: 'tab', 'aria-selected': String(tb.id === active), text: tb.l, onclick: () => onPick(tb.id) })));
+  U.chips = (items, active, onPick, { multi = false } = {}) => h('div', { class: 'chips' }, ...items.map(it => h('button', { class: 'chip' + ((multi ? active.has(it.v) : active === it.v) ? ' on' : ''), text: it.l, onclick: () => onPick(it.v) })));
+  U.demoBadge = () => store.state.mode === 'demo' ? h('span', { class: 'pill lime', title: 'Illustrative sample data. Connect your studio to replace it.', text: t('demo') }) : null;
+  U.personName = (id) => { const p = E.person(id); return p ? (MSO.isRTL() && p.nameAr ? p.nameAr : p.name) : (id === 'client' ? 'Client' : '—'); };
+  U.pct = (v, dp = 0) => h('span', { class: 'num', text: fmt.pct(v, dp) });
+
+  /* ---------- session / permissions ---------- */
+  MSO.session = () => store.state.session;
+  MSO.role = () => store.state.session?.role;
+  MSO.me = () => E.person(store.state.session?.personId);
+  function setSession(s) { store.state.session = s; try { if (s) sessionStorage.setItem('mso.session', JSON.stringify(s)); else sessionStorage.removeItem('mso.session'); } catch (e) {} }
+
+  /* ---------- Gmail adapter ---------- */
+  MSO.gmail = {
+    kind: 'none', _mcp: null, _token: null,
+    async init() {
+      if (window.claude?.use) { try { const mcp = await window.claude.use('mcp'); if (mcp) { this._mcp = mcp; this.kind = 'connector'; } } catch (e) {} }
+      if (MSO.sb) { const { data } = await MSO.sb.auth.getSession(); if (data?.session?.provider_token) { this._token = data.session.provider_token; this.kind = 'google'; } }
+      return this.kind;
+    },
+    available() { return this.kind !== 'none'; },
+    async search(query, max = 15) {
+      if (this.kind === 'connector') { const r = await this._mcp.callTool('Gmail', 'search_threads', { query, pageSize: max, view: 'THREAD_VIEW_SUMMARY' }); const p = r.payload || {}; return (p.threads || []).map(th => { const m = (th.messages || [])[0] || {}; return { id: th.id, subject: m.subject || th.subject || '(no subject)', from: m.sender || '', date: m.date || '', snippet: m.snippet || th.snippet || '', url: th.viewUrl || m.viewUrl || '' }; }); }
+      if (this.kind === 'google') { const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/threads?maxResults=' + max + '&q=' + encodeURIComponent(query), { headers: { Authorization: 'Bearer ' + this._token } }); if (!r.ok) throw new Error('Gmail ' + r.status); const j = await r.json(); const out = []; for (const th of (j.threads || []).slice(0, max)) { const d = await (await fetch('https://gmail.googleapis.com/gmail/v1/users/me/threads/' + th.id + '?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date', { headers: { Authorization: 'Bearer ' + this._token } })).json(); const m = (d.messages || [])[0] || {}; const hdr = n => ((m.payload?.headers || []).find(x => x.name === n) || {}).value || ''; out.push({ id: th.id, subject: hdr('Subject'), from: hdr('From'), date: hdr('Date'), snippet: m.snippet || '', url: 'https://mail.google.com/mail/u/0/#inbox/' + th.id }); } return out; }
+      throw new Error('Gmail is not connected');
+    },
+    async thread(id) {
+      if (this.kind === 'connector') { const r = await this._mcp.callTool('Gmail', 'get_thread', { threadId: id, messageFormat: 'PLAIN_TEXT' }); return (r.payload?.messages || []).map(m => ({ id: m.id, subject: m.subject, from: m.sender, date: m.date, body: m.plaintextBody || m.snippet || '' })); }
+      if (this.kind === 'google') { const d = await (await fetch('https://gmail.googleapis.com/gmail/v1/users/me/threads/' + id + '?format=full', { headers: { Authorization: 'Bearer ' + this._token } })).json(); const dec = s => { try { return decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/')))); } catch (e) { return ''; } }; return (d.messages || []).map(m => { const hdr = n => ((m.payload?.headers || []).find(x => x.name === n) || {}).value || ''; let body = ''; const walk = p => { if (!p) return; if (p.mimeType === 'text/plain' && p.body?.data) body += dec(p.body.data); (p.parts || []).forEach(walk); }; walk(m.payload); return { id: m.id, subject: hdr('Subject'), from: hdr('From'), date: hdr('Date'), body: body || m.snippet || '' }; }); }
+      throw new Error('Gmail is not connected');
+    },
+    async draft({ to, subject, body }) {
+      if (this.kind === 'connector') { const r = await this._mcp.callTool('Gmail', 'create_draft', { to: [to], subject, body }); return r.payload || {}; }
+      if (this.kind === 'google') { const raw = btoa(unescape(encodeURIComponent(`To: ${to}\r\nSubject: ${subject}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${body}`))).replace(/\+/g, '-').replace(/\//g, '_'); const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/drafts', { method: 'POST', headers: { Authorization: 'Bearer ' + this._token, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { raw } }) }); if (!r.ok) throw new Error('Gmail ' + r.status); return r.json(); }
+      throw new Error('Gmail is not connected');
+    }
+  };
+  // Parse a bank notification (email or SMS text) into a transaction candidate. Conservative: returns null when unsure.
+  MSO.parseBankText = function (text, meta = {}) {
+    const s = (text || '').replace(/\s+/g, ' ');
+    const m = s.match(/(credit(?:ed)?|debit(?:ed)?|purchase|transfer(?:red)?|received|paid|withdraw(?:al|n)?|deposit(?:ed)?)[^0-9]{0,40}?(SAR|AED|EGP|USD|KWD)\s?([\d,]+(?:\.\d{1,2})?)/i) || s.match(/(SAR|AED|EGP|USD|KWD)\s?([\d,]+(?:\.\d{1,2})?)[^a-z]{0,40}?(credit(?:ed)?|debit(?:ed)?|purchase|received|paid)/i);
+    if (!m) return null;
+    const words = m[1].match(/^[A-Z]{3}$/) ? { cur: m[1], amt: m[2], kind: m[3] } : { cur: m[2], amt: m[3], kind: m[1] };
+    const amount = parseFloat(words.amt.replace(/,/g, '')); if (!amount) return null;
+    const type = /credit|received|deposit/i.test(words.kind) ? 'credit' : 'debit';
+    const acct = (s.match(/(?:acct|account|a\/c|card)\s*[:#]?\s*\*{0,4}\s*x*(\d{4})/i) || [])[1];
+    const ref = (s.match(/\b(?:ref(?:erence)?|txn|trf)\s*[:#]?\s*([A-Z0-9-]{5,})/i) || [])[1] || '';
+    const cp = (s.match(/(?:from|to|at|by)\s+([A-Z][A-Z0-9 &.-]{3,40}?)(?=\s+(?:ref|on|acct|account|card|\.|$))/i) || [])[1] || '';
+    const date = (s.match(/\b(20\d{2}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/20\d{2})\b/) || [])[1];
+    return { date: date ? (date.includes('/') ? date.split('/').reverse().join('-') : date) : (meta.date || MSO.today()), amount, currency: words.cur.toUpperCase(), type, maskedAccount: acct ? '•••• ' + acct : '', ref, counterparty: cp.trim(), raw: s.slice(0, 240), source: meta.source || 'gmail', verified: false };
+  };
+
+  /* ---------- boot ---------- */
+  MSO.boot = async function () {
+    const root = document.getElementById('root'); root.innerHTML = '<div class="empty" style="padding-top:30vh">Loading Mutlaq Studio OS…</div>';
+    MSO.setLang(MSO.lang());
+    // 1. claude.ai hosted page with shared database?
+    if (window.claude?.use) {
+      try { const db = await Promise.race([window.claude.use('db'), new Promise(r => setTimeout(() => r(null), 8000))]); if (db) { const adapter = MSO.ArtifactAdapter(db); const data = await adapter.loadAll(); if (data.projects && data.projects.length) { await store.init({ mode: 'artifact', loadAll: async () => data, save: adapter.save, remove: adapter.remove, saveSettings: adapter.saveSettings }); } } } catch (e) { console.warn('artifact db unavailable', e); }
+    }
+    // 2. Supabase site?
+    if (!store.state.ready && CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY) {
+      try { await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js'); MSO.sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY); } catch (e) { console.warn('supabase load failed', e); }
+    }
+    if (MSO.sb) { await bootSupabase(); return; }
+    // 3. Demo workspace
+    if (!store.state.ready) await store.init(MSO.DemoAdapter());
+    await MSO.gmail.init();
+    let s = null; try { s = JSON.parse(sessionStorage.getItem('mso.session') || 'null'); } catch (e) {}
+    if (s && E.person(s.personId)) { setSession(s); renderShell(); } else renderAuth();
+  };
+  function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.append(s); }); }
+
+  async function bootSupabase() {
+    const sb = MSO.sb;
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) { renderAuth(); sb.auth.onAuthStateChange((ev, s) => { if (s && !store.state.session) bootSupabase(); }); return; }
+    // Member row: role + person link
+    const { data: member, error } = await sb.rpc('mso_my_membership');
+    if (error) { renderAuth('Could not load your membership: ' + error.message); return; }
+    if (!member || !member.role) { renderPending(session.user.email); return; }
+    await store.init(MSO.SupabaseAdapter(sb));
+    if (!store.state.settings) { store.state.settings = JSON.parse(JSON.stringify(window.DEMO_DATA.settings)); store.state.settings.studio.name = 'Your studio'; }
+    setSession({ personId: member.person_id, role: member.role, email: session.user.email, name: member.display_name || session.user.email, source: 'supabase' });
+    await MSO.gmail.init();
+    renderShell();
+  }
+
+  function renderPending(email) {
+    const root = document.getElementById('root'); root.innerHTML = '';
+    root.append(h('div', { class: 'auth' }, authArt(), h('div', { class: 'panel' }, h('div', { class: 'box' }, h('h2', { text: 'Account pending approval' }), h('p', { class: 'muted' }, `You are signed in as ${email}. A studio administrator needs to assign your role before you can enter. The first person to sign up becomes the Studio Director automatically.`), h('button', { class: 'btn', text: t('sign_out'), onclick: async () => { await MSO.sb.auth.signOut(); location.reload(); } })))));
+  }
+  function authArt() {
+    return h('div', { class: 'art' }, h('div', {}, h('div', { class: 'row', style: { gap: '12px' } }, h('span', { class: 'mark', style: { width: '40px', height: '40px', borderRadius: '12px', background: 'linear-gradient(135deg,#345CFF,#E6009D)', display: 'grid', placeItems: 'center', fontWeight: '800', color: '#fff' }, text: 'M' }), h('div', {}, h('div', { style: { fontWeight: '800', fontSize: '17px', letterSpacing: '-.03em' }, text: 'Mutlaq Studio OS' }), h('div', { class: 'poweredby' }, 'Powered by', h('img', { src: 'assets/kijamii-white.png', alt: 'Kijamii' }))))),
+      h('div', {}, h('h1', { text: 'Plan. Predict. Enable.' }), h('p', { text: 'One source of truth for creative production, client servicing, resourcing, invoicing and cash flow. Built for a studio, not a corporation.' }), h('div', { class: 'mantra' }, h('span', { text: 'PLAN' }), h('span', { text: 'PREDICT' }), h('span', { text: 'ENABLE' }))),
+      h('div', { class: 'tiny', style: { color: 'rgba(255,255,255,.5)' }, text: 'Creative Operations & Business Intelligence Platform' }));
+  }
+  function renderAuth(err) {
+    const root = document.getElementById('root'); root.innerHTML = '';
+    const box = h('div', { class: 'box' });
+    if (MSO.sb) {
+      const f = MSO.form([{ k: 'email', label: t('email'), type: 'email', required: true, full: true, placeholder: 'you@studio.com' }, { k: 'password', label: t('password'), type: 'password', required: true, full: true }]);
+      const msg = h('div', { class: 'small', style: { color: 'var(--bad)' }, text: err || '' });
+      const go = h('button', { class: 'btn primary', text: t('sign_in'), style: { height: '40px' } });
+      const signup = h('button', { class: 'btn ghost', text: 'Create an account' });
+      go.onclick = async () => { const v = f.values(); if (!v.email || !v.password) return; go.textContent = t('signing_in'); go.disabled = true; const { error } = await MSO.sb.auth.signInWithPassword({ email: v.email, password: v.password }); if (error) { msg.textContent = error.message; go.textContent = t('sign_in'); go.disabled = false; } else bootSupabase(); };
+      signup.onclick = async () => { const v = f.values(); if (!v.email || !v.password) { msg.textContent = 'Enter an email and a password (8+ characters) first.'; return; } const { error } = await MSO.sb.auth.signUp({ email: v.email, password: v.password }); if (error) msg.textContent = error.message; else { msg.style.color = 'var(--good)'; msg.textContent = 'Account created. If email confirmation is on, check your inbox; otherwise sign in now.'; } };
+      f.el.addEventListener('keydown', e => { if (e.key === 'Enter') go.click(); });
+      box.append(h('div', {}, h('h2', { text: 'Welcome back' }), h('p', { class: 'muted small', text: 'Sign in with your studio email and password.' })), f.el, msg, go, signup);
+      if (CFG.GOOGLE_GMAIL_SCOPES) box.append(h('button', { class: 'btn', html: icon('mail') + ' Continue with Google (adds Gmail access)', onclick: () => MSO.sb.auth.signInWithOAuth({ provider: 'google', options: { scopes: CFG.GOOGLE_GMAIL_SCOPES, queryParams: { access_type: 'offline', prompt: 'consent' }, redirectTo: location.origin + location.pathname } }) }));
+      if (CFG.ALLOW_DEMO) box.append(h('div', { class: 'divider' }), h('button', { class: 'btn ghost small', text: 'Explore the demo workspace instead', onclick: async () => { MSO.sb = null; await store.init(MSO.DemoAdapter()); renderAuth(); } }));
+    } else {
+      const roles = [['ceo', 'Mutlaq Al-Harbi', 'Studio command center, finance and BI'], ['pm', 'Sara Al-Dossary', 'Pipeline, review, resourcing'], ['accountant', 'Omar Fathy', 'Invoices, receivables, cash flow'], ['designer', 'Layla Haddad', 'My workspace, briefs, submissions']];
+      box.append(h('div', {}, h('h2', { text: 'Demo workspace' }), h('p', { class: 'muted small', text: t('enter_demo') + ':' })),
+        h('div', { class: 'roles' }, ...roles.map(([role, name, sub]) => { const p = store.list('people').find(x => x.name === name); return h('button', { onclick: () => { setSession({ personId: p.id, role, name: p.name, email: p.email, source: 'demo' }); renderShell(); } }, U.avatar(p), h('div', {}, h('div', { class: 'rt', text: name + ' · ' + t('role_' + role) }), h('div', { class: 'rs', text: sub }))); })),
+        h('p', { class: 'tiny muted', text: 'Illustrative data. The deployed site signs people in with email and password and keeps real studio records in its own database.' }));
+      if (store.state.mode === 'artifact') box.append(h('p', { class: 'tiny muted', text: 'This hosted preview shares one workspace among everyone who can open it.' }));
+    }
+    root.append(h('div', { class: 'auth' }, authArt(), h('div', { class: 'panel' }, box)));
+  }
+  MSO.signOut = async () => { setSession(null); if (MSO.sb) await MSO.sb.auth.signOut(); location.hash = ''; location.reload(); };
+
+  /* ---------- shell ---------- */
+  let collapsed = false; try { collapsed = localStorage.getItem('mso.rail') === '1'; } catch (e) {}
+  let current = { view: null, params: null };
+  MSO.go = (view, params) => { current.params = params || null; if (location.hash.slice(1) === view) render(); else location.hash = view; };
+  MSO.params = () => current.params;
+  function renderShell() {
+    const root = document.getElementById('root'); root.innerHTML = '';
+    const role = MSO.role(); const me = MSO.me();
+    const app = h('div', { class: 'app' + (collapsed ? ' collapsed' : '') }); app.id = 'app';
+    const logo = () => MSO.isDark() ? 'assets/kijamii-white.png' : 'assets/kijamii-black.png';
+    const nav = h('nav', { class: 'nav' });
+    const brand = h('div', { class: 'brand' }, h('div', { class: 'mark', text: 'M' }), h('div', { class: 'grow' }, h('div', { class: 'name', text: t('app') }), h('div', { class: 'sub' }, t('powered').replace('Kijamii', '').replace('كيجامي', '').trim(), h('img', { src: logo(), alt: 'Kijamii', id: 'kijamii-logo' }))));
+    const rail = h('aside', { class: 'rail' }, brand, nav, h('div', { class: 'rail-foot' },
+      h('button', { class: 'nav-collapse iconbtn', title: 'Collapse', html: icon('menu'), onclick: () => { collapsed = !collapsed; app.classList.toggle('collapsed', collapsed); try { localStorage.setItem('mso.rail', collapsed ? '1' : '0'); } catch (e) {} } }),
+      h('div', { class: 'user', onclick: () => userMenu() }, U.avatar(me), h('div', { class: 'txt grow truncate' }, h('div', { class: 'semi small truncate', text: me?.name || store.state.session.name }), h('div', { class: 'tiny muted truncate', text: t('role_' + role) })))));
+    const crumbs = h('div', { class: 'crumbs' });
+    const search = h('div', { class: 'searchbox', onclick: () => openPalette(), role: 'button', tabindex: '0', html: icon('search') + `<span class="ph">${esc(t('search'))}</span><kbd>⌘K</kbd>` });
+    const timerSlot = h('div', { id: 'timer-slot' });
+    const quick = h('button', { class: 'btn primary sm', html: icon('plus', 'sm') + ' ' + esc(t('quick')), onclick: () => quickCreate() });
+    const themeBtn = h('button', { class: 'iconbtn', title: 'Theme', html: icon(MSO.isDark() ? 'sun' : 'moon'), onclick: () => { MSO.setTheme(MSO.isDark() ? 'light' : 'dark'); themeBtn.innerHTML = icon(MSO.isDark() ? 'sun' : 'moon'); document.getElementById('kijamii-logo').src = logo(); render(); } });
+    const langBtn = h('button', { class: 'btn ghost sm', text: t('lang'), onclick: () => { MSO.setLang(MSO.isRTL() ? 'en' : 'ar'); renderShell(); } });
+    const menuBtn = h('button', { class: 'iconbtn mobilemenu', html: icon('menu'), onclick: () => { app.classList.add('rail-open'); const sc = h('div', { class: 'scrim rail', onclick: () => { app.classList.remove('rail-open'); sc.remove(); } }); app.append(sc); } });
+    const top = h('header', { class: 'topbar' }, menuBtn, crumbs, search, timerSlot, quick, langBtn, themeBtn);
+    const main = h('main', { class: 'main' }); main.id = 'main';
+    app.append(rail, top, main); root.append(app);
+    MSO.shell = { app, nav, crumbs, main, timerSlot };
+    buildNav();
+    window.onhashchange = render; render(); MSO.renderTimer();
+    store.subscribe((ev) => { if (ev.type !== 'init') { buildNav(); if (ev.type !== 'upsert' || ev.collection !== 'activity') scheduleRender(); } });
+  }
+  let rt = null; function scheduleRender() { clearTimeout(rt); rt = setTimeout(() => render(true), 60); }
+  function buildNav() {
+    const { nav } = MSO.shell; nav.innerHTML = ''; const role = MSO.role(); const route = currentRoute();
+    const alerts = MSO.can('overview') ? E.alerts().filter(a => ['critical', 'high'].includes(a.sev)).length : 0;
+    const pending = role === 'pm' || role === 'ceo' ? store.list('submissions').filter(s => s.status === 'internal_review').length : role === 'designer' ? store.list('submissions').filter(s => s.personId === MSO.session().personId && s.status === 'revisions').length : 0;
+    const groups = [['Studio', ['overview', 'pipeline', 'workspace', 'review']], ['Accounts', ['brands', 'resources', 'calendar']], ['Business', ['finance', 'bi']], ['System', ['integrations', 'settings']]];
+    for (const [label, ids] of groups) { const items = ids.filter(id => MSO.can(id, role)); if (!items.length) continue; nav.append(h('div', { class: 'navsec', text: label })); for (const id of items) { const n = NAV.find(x => x.id === id); const a = h('a', { href: '#' + id, class: route === id ? 'active' : '', html: icon(n.icon) + `<span>${esc(t('nav_' + id))}</span>` }); if (id === 'overview' && alerts) a.append(h('span', { class: 'badge', text: alerts })); if (id === 'review' && pending) a.append(h('span', { class: 'badge', text: pending })); a.onclick = () => { MSO.shell.app.classList.remove('rail-open'); document.querySelector('.scrim.rail')?.remove(); }; nav.append(a); } }
+  }
+  function currentRoute() { const hsh = location.hash.slice(1); const [v] = hsh.split('-'); const full = hsh; if (MSO.views[full]) return full; if (MSO.views[v]) return v; return ROLE_HOME[MSO.role()] || 'overview'; }
+  function render(soft) {
+    if (!MSO.shell) return; const route = currentRoute(); const role = MSO.role();
+    if (!MSO.can(route, role)) { location.hash = ROLE_HOME[role]; return; }
+    const view = MSO.views[route]; const sub = location.hash.slice(1).startsWith(route + '-') ? location.hash.slice(route.length + 2) : null;
+    if (current.view !== route) { current.params = current.params || null; MSO.shell.main.scrollTop = 0; }
+    current.view = route;
+    MSO.shell.crumbs.innerHTML = `<span>${esc(t('nav_' + route))}</span>${sub ? `<span class="faint">/ ${esc(sub)}</span>` : ''}`;
+    document.title = t('nav_' + route) + ' · Mutlaq Studio OS';
+    const main = MSO.shell.main; const scroll = main.scrollTop; main.innerHTML = '';
+    const page = h('div', { class: 'page' }); main.append(page);
+    try { view.render(page, { sub, params: current.params, soft }); } catch (e) { console.error(e); page.append(h('div', { class: 'callout bad' }, 'This view hit an error: ' + e.message)); }
+    if (soft) main.scrollTop = scroll;
+    buildNav(); const p = current.params; current.params = null; if (p && p.open && !soft) { if (p.open.project) MSO.openProject(p.open.project); if (p.open.invoice) MSO.openInvoice && MSO.openInvoice(p.open.invoice); if (p.open.brand) MSO.openBrand && MSO.openBrand(p.open.brand); }
+  }
+  MSO.rerender = () => render(true);
+  MSO.pageHead = (title, lede, actions) => h('div', { class: 'pagehead' }, h('div', {}, h('div', { class: 'row gap-sm' }, h('h1', { text: title }), U.demoBadge()), lede ? h('p', { class: 'lede', text: lede }) : null), h('div', { class: 'row wrap' }, ...(actions || []).filter(Boolean)));
+
+  function userMenu() {
+    const me = MSO.me();
+    MSO.modal({ title: me?.name || store.state.session.name, narrow: true, body: (b) => {
+      b.append(h('div', { class: 'kv' }, h('dt', { text: 'Role' }), h('dd', { text: t('role_' + MSO.role()) }), h('dt', { text: 'Email' }), h('dd', { text: store.state.session.email || me?.email || '—' }), h('dt', { text: 'Workspace' }), h('dd', { text: store.state.mode === 'demo' ? 'Demo (local edits saved in this browser)' : store.state.mode === 'artifact' ? 'Shared hosted preview' : 'Studio database' })));
+      b.append(h('div', { class: 'divider mt' }), h('div', { class: 'field mt' }, h('label', { text: 'Theme' }), U.sectionTabs([{ id: 'light', l: t('light') }, { id: 'dark', l: t('dark') }, { id: 'system', l: t('system') }], MSO.theme(), (v) => { MSO.setTheme(v); renderShell(); })));
+      if (store.state.mode === 'demo') b.append(h('button', { class: 'btn mt', text: 'Reset demo data', onclick: async () => { if (await MSO.confirm('Reset the demo workspace to its original state?')) { store.adapter.reset(); location.reload(); } } }));
+    }, footer: [h('button', { class: 'btn', text: t('sign_out'), onclick: MSO.signOut })] });
+  }
+
+  /* ---------- global search (command palette) ---------- */
+  function openPalette() {
+    const role = MSO.role();
+    const items = [];
+    for (const n of NAV) if (MSO.can(n.id, role)) items.push({ k: 'Module', l: t('nav_' + n.id), go: () => MSO.go(n.id), ic: n.icon });
+    for (const p of store.list('projects')) if (role !== 'designer' || p.designerIds.includes(MSO.session().personId)) items.push({ k: 'Project', l: p.code + ' · ' + p.name, s: E.brand(p.brandId)?.name, go: () => MSO.openProject(p.id) });
+    for (const b of store.list('brands')) items.push({ k: 'Brand', l: b.name, s: b.client, go: () => MSO.go('brands', { open: { brand: b.id } }) });
+    if (MSO.canSeeMoney(role)) for (const i of store.list('invoices')) items.push({ k: 'Invoice', l: i.number + ' · ' + (E.brand(i.brandId)?.name || ''), s: fmt.money(i.total, i.currency) + ' · ' + E.effectiveStatus(i), go: () => MSO.go('finance-invoices', { open: { invoice: i.id } }) });
+    for (const p of store.list('people')) items.push({ k: 'Person', l: p.name, s: p.title, go: () => MSO.go('resources') });
+    for (const a of quickActions()) items.push({ k: 'Action', l: a.l, go: a.run, ic: 'plus' });
+    const input = h('input', { placeholder: t('search'), 'aria-label': 'Search' }); const res = h('div', { class: 'res' });
+    const box = h('div', { class: 'box' }, input, res); const pal = h('div', { class: 'palette' }, box); let sel = 0, list = [];
+    const close = layer(pal); pal.addEventListener('mousedown', e => { if (e.target === pal) close(); });
+    const draw = () => { const q = input.value.trim().toLowerCase(); list = (q ? items.filter(it => (it.l + ' ' + (it.s || '') + ' ' + it.k).toLowerCase().includes(q)) : items.filter(it => it.k === 'Module' || it.k === 'Action')).slice(0, 14); sel = Math.min(sel, Math.max(0, list.length - 1)); res.innerHTML = ''; list.forEach((it, i) => res.append(h('div', { class: 'r' + (i === sel ? ' sel' : ''), onclick: () => { close(); it.go(); }, onmousemove: () => { sel = i; [...res.children].forEach((c, j) => c.classList.toggle('sel', j === i)); } }, h('span', { html: icon(it.ic || 'search', 'sm'), class: 'faint' }), h('span', { class: 'truncate' }, it.l, it.s ? h('span', { class: 'muted', text: ' · ' + it.s }) : null), h('span', { class: 'k', text: it.k })))); if (!list.length) res.append(h('div', { class: 'empty', text: 'No matches' })); };
+    input.oninput = () => { sel = 0; draw(); }; input.onkeydown = e => { if (e.key === 'ArrowDown') { sel = Math.min(list.length - 1, sel + 1); draw(); e.preventDefault(); } if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); draw(); e.preventDefault(); } if (e.key === 'Enter' && list[sel]) { close(); list[sel].go(); } };
+    draw(); input.focus();
+  }
+  document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (store.state.session) openPalette(); } if (e.key === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey && store.state.session && !e.target.closest('input,textarea,select,[contenteditable]') && !openLayers.length) { quickCreate(); } });
+
+  /* ---------- quick create ---------- */
+  function quickActions() {
+    const role = MSO.role(); const a = [];
+    if (['ceo', 'pm'].includes(role)) a.push({ l: 'New project', run: () => MSO.newProject() }, { l: 'New brand / client', run: () => MSO.newBrand && MSO.newBrand() });
+    if (role !== 'accountant') a.push({ l: 'Log time', run: () => MSO.logTime() }, { l: 'Submit design for review', run: () => MSO.newSubmission && MSO.newSubmission() });
+    if (['ceo', 'accountant'].includes(role)) a.push({ l: 'New invoice', run: () => MSO.newInvoice && MSO.newInvoice() }, { l: 'Record expense', run: () => MSO.newExpense && MSO.newExpense() }, { l: 'Add bank transaction', run: () => MSO.newTransaction && MSO.newTransaction() });
+    else if (role === 'pm') a.push({ l: 'Record expense', run: () => MSO.newExpense && MSO.newExpense() });
+    return a;
+  }
+  function quickCreate() { const acts = quickActions(); const m = MSO.modal({ title: t('quick'), narrow: true, body: h('div', { class: 'auth' }, h('div', { class: 'roles', style: { gridColumn: '1/-1' } }, ...acts.map(a => h('button', { onclick: () => { m.close(); a.run(); }, html: icon('plus') + `<span class="rt">${esc(a.l)}</span>` })))) }); m.el.querySelector('.auth').style.display = 'block'; m.el.querySelector('.auth').style.height = 'auto'; }
+
+  MSO.newProject = async function (preset = {}) {
+    const brands = store.list('brands'); const people = store.list('people'); const stages = store.state.settings.stages;
+    const v = await MSO.prompt('New project', [
+      { k: 'name', label: 'Project name', required: true, full: true }, { k: 'brandId', label: 'Brand', type: 'select', options: brands.map(b => ({ v: b.id, l: b.name })) }, { k: 'market', label: 'Market', type: 'select', options: ['KSA', 'UAE', 'EG', 'KW', 'QA', 'BH', 'OM'].map(m => ({ v: m, l: m })) },
+      { k: 'type', label: 'Project type', type: 'select', options: ['Monthly social calendar', 'Campaign', 'Brand identity', 'Reels pack', 'Website', 'Packaging', 'Pitch', 'Key visual', 'Event collateral', 'Other'].map(x => ({ v: x, l: x })) }, { k: 'priority', label: 'Priority', type: 'select', options: ['Low', 'Normal', 'High', 'Critical'].map(x => ({ v: x, l: x })) },
+      { k: 'pmId', label: 'Project manager', type: 'select', options: people.filter(p => ['pm', 'ceo'].includes(p.role)).map(p => ({ v: p.id, l: p.name })) }, { k: 'designerIds', label: 'Creative team', type: 'multiselect', options: people.filter(p => p.role === 'designer').map(p => ({ v: p.id, l: p.name.split(' ')[0] })), full: true },
+      { k: 'startDate', label: 'Start', type: 'date' }, { k: 'internalDeadline', label: t('deadline_internal'), type: 'date' }, { k: 'clientDeadline', label: t('deadline_client'), type: 'date', required: true },
+      { k: 'estimatedHours', label: 'Estimated hours', type: 'number' }, { k: 'budget', label: 'Production budget (' + E.base() + ')', type: 'number' }, { k: 'contractedRevenue', label: 'Contracted revenue (brand currency)', type: 'number' },
+      { k: 'recurring', label: 'Recurring monthly deliverable', type: 'checkbox' }, { k: 'driveUrl', label: 'Google Drive folder', placeholder: 'https://drive.google.com/…', full: true }, { k: 'brief', label: t('brief'), type: 'textarea', full: true }, { k: 'deliverables', label: 'Deliverables (one per line)', type: 'textarea', full: true }
+    ], Object.assign({ startDate: MSO.today(), internalDeadline: MSO.addDays(MSO.today(), 10), clientDeadline: MSO.addDays(MSO.today(), 14), pmId: MSO.role() === 'pm' ? MSO.session().personId : people.find(p => p.role === 'pm')?.id, market: 'KSA', priority: 'Normal' }, preset), { ok: t('create'), wide: true });
+    if (!v) return;
+    const n = store.list('projects').length + 1; const code = 'MCS-' + String(n).padStart(3, '0');
+    const p = Object.assign(v, { id: 'pr-' + code.toLowerCase() + '-' + Math.random().toString(36).slice(2, 5), code, stage: stages[0], progress: 0, createdAt: MSO.today(), deliverables: (v.deliverables || '').split('\n').map(s => s.trim()).filter(Boolean).map((name, i) => ({ id: 'd' + i, name, done: false })), dependencies: [], blockers: [], tags: [] });
+    await store.upsert('projects', p); store.log('Created project ' + code, p.id); MSO.toast('Project ' + code + ' created', 'good'); MSO.openProject(p.id);
+  };
+  MSO.logTime = async function (preset = {}) {
+    const me = MSO.session().personId; const mine = store.list('projects').filter(p => E.isOpen(p) && (MSO.role() !== 'designer' || p.designerIds.includes(me) || p.pmId === me));
+    const v = await MSO.prompt(t('log_time'), [{ k: 'projectId', label: 'Project', type: 'select', options: mine.map(p => ({ v: p.id, l: p.code + ' · ' + p.name })), full: true }, { k: 'date', label: 'Date', type: 'date', required: true }, { k: 'hours', label: 'Hours', type: 'number', step: '0.25', min: '0.25', required: true }, { k: 'billable', label: 'Billable', type: 'checkbox' }, { k: 'note', label: 'What did you work on?', full: true }], Object.assign({ date: MSO.today(), billable: true, hours: 1 }, preset));
+    if (!v || !v.projectId) return; await store.upsert('timeEntries', Object.assign(v, { personId: preset.personId || me })); MSO.toast(fmt.hours(v.hours) + ' logged', 'good');
+  };
+
+  /* ---------- timer ---------- */
+  let timer = null; try { timer = JSON.parse(localStorage.getItem('mso.timer') || 'null'); } catch (e) {}
+  MSO.timer = () => timer;
+  MSO.startTimer = (projectId) => { timer = { projectId, start: Date.now() }; try { localStorage.setItem('mso.timer', JSON.stringify(timer)); } catch (e) {} MSO.renderTimer(); };
+  MSO.stopTimer = async () => { if (!timer) return; const hrs = Math.max(0.25, Math.round((Date.now() - timer.start) / 36e5 * 4) / 4); const pid = timer.projectId; timer = null; try { localStorage.removeItem('mso.timer'); } catch (e) {} MSO.renderTimer(); await MSO.logTime({ projectId: pid, hours: hrs }); };
+  let tick = null;
+  MSO.renderTimer = () => { const slot = MSO.shell?.timerSlot; if (!slot) return; clearInterval(tick); slot.innerHTML = ''; if (!timer) return; const p = E.project(timer.projectId); const el = h('button', { class: 'btn sm pink', title: 'Stop timer and log time', onclick: MSO.stopTimer }); const upd = () => { const s = Math.floor((Date.now() - timer.start) / 1000); el.innerHTML = icon('pause', 'sm') + ` <span class="num">${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}</span> <span class="truncate" style="max-width:140px">${esc(p?.code || '')}</span>`; }; upd(); tick = setInterval(upd, 1000); slot.append(el); };
+
+  /* ---------- Export helper (CSV to clipboard; downloads are not allowed in hosted previews) ---------- */
+  // Supabase member management (CEO): list login accounts, assign role + linked person.
+  MSO.membersPanel = function () {
+    const wrap = h('div', { class: 'stack gap-sm' }); const sb = MSO.sb; if (!sb) return wrap;
+    (async () => {
+      const { data, error } = await sb.from('mso_members').select('user_id,email,role,person_id,display_name,created_at').order('created_at');
+      if (error) { wrap.append(h('p', { class: 'small bad-text', text: 'Could not load members: ' + error.message })); return; }
+      const roles = ['', 'ceo', 'pm', 'accountant', 'designer']; const people = store.list('people');
+      wrap.append(U.table([{ l: 'Login', v: m => h('div', {}, h('div', { class: 'semi', text: m.display_name || m.email }), h('div', { class: 'tiny muted', text: m.email })) }, { l: 'Role', v: m => h('select', { class: 'input', style: { height: '30px', width: 'auto' }, onchange: async e => { const { error } = await sb.from('mso_members').update({ role: e.target.value || null }).eq('user_id', m.user_id); MSO.toast(error ? error.message : 'Role updated', error ? 'bad' : 'good'); } }, ...roles.map(r => h('option', { value: r, text: r ? t('role_' + r) : 'No access (pending)', selected: (m.role || '') === r }))) }, { l: 'Team member', v: m => h('select', { class: 'input', style: { height: '30px', width: 'auto' }, onchange: async e => { const { error } = await sb.from('mso_members').update({ person_id: e.target.value || null }).eq('user_id', m.user_id); MSO.toast(error ? error.message : 'Linked', error ? 'bad' : 'good'); } }, h('option', { value: '', text: 'Not linked' }), ...people.map(p => h('option', { value: p.id, text: p.name, selected: m.person_id === p.id }))) }, { l: 'Since', v: m => fmt.date((m.created_at || '').slice(0, 10)) }], data || []));
+    })();
+    return wrap;
+  };
+  MSO.exportCSV = async (rows, name) => { if (!rows.length) return; const cols = Object.keys(rows[0]); const csv = [cols.join(','), ...rows.map(r => cols.map(c => '"' + String(r[c] ?? '').replace(/"/g, '""') + '"').join(','))].join('\n'); try { if (!window.claude?.use) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name + '.csv'; a.click(); MSO.toast('Downloaded ' + name + '.csv', 'good'); return; } await navigator.clipboard.writeText(csv); MSO.toast('CSV copied to clipboard', 'good'); } catch (e) { MSO.modal({ title: name + '.csv', body: h('textarea', { class: 'input', style: { minHeight: '260px', fontFamily: 'var(--mono)', fontSize: '11px' }, text: csv }) }); } };
+})();
