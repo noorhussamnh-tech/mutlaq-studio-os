@@ -102,7 +102,9 @@
 
   /* ---------- session / permissions ---------- */
   MSO.session = () => store.state.session;
-  MSO.role = () => store.state.session?.role;
+  MSO.role = () => store.state.session?.viewAs || store.state.session?.role;
+  MSO.trueRole = () => store.state.session?.role;
+  MSO.viewAs = (role) => { const s = Object.assign({}, store.state.session); if (role && role !== s.role) s.viewAs = role; else delete s.viewAs; setSession(s); location.hash = ''; MSO.rerender(); };
   MSO.me = () => E.person(store.state.session?.personId);
   function setSession(s) { store.state.session = s; try { if (s) sessionStorage.setItem('mso.session', JSON.stringify(s)); else sessionStorage.removeItem('mso.session'); } catch (e) {} }
 
@@ -343,6 +345,7 @@
     document.title = t('nav_' + route) + ' · Mutlaq Studio Absolute Wizard';
     const main = MSO.shell.main; const scroll = main.scrollTop; main.innerHTML = '';
     const page = h('div', { class: 'page' }); main.append(page);
+    if (store.state.session?.viewAs) page.append(h('div', { class: 'preview-banner' }, h('span', {}, h('b', { text: 'Previewing as ' + t('role_' + store.state.session.viewAs) + '. ' }), 'Menu, pages and hidden fields are exactly what that role sees. Your own access on the server is unchanged.'), h('span', { class: 'row gap-sm' }, h('select', { class: 'input', style: { height: '30px', width: 'auto' }, onchange: e => MSO.viewAs(e.target.value) }, ...['pm', 'accountant', 'designer', 'freelancer'].map(r => h('option', { value: r, text: t('role_' + r), selected: r === store.state.session.viewAs }))), h('button', { class: 'btn sm primary', text: 'Exit preview', onclick: () => MSO.viewAs(null) }))));
     try { view.render(page, { sub, params: current.params, soft }); } catch (e) { console.error(e); page.append(h('div', { class: 'callout bad' }, 'This view hit an error: ' + e.message)); }
     if (soft) main.scrollTop = scroll;
     buildNav(); const p = current.params; current.params = null; if (p && p.open && !soft) { if (p.open.project) MSO.openProject(p.open.project); if (p.open.invoice) MSO.openInvoice && MSO.openInvoice(p.open.invoice); if (p.open.brand) MSO.openBrand && MSO.openBrand(p.open.brand); }
@@ -352,8 +355,9 @@
 
   function userMenu() {
     const me = MSO.me();
-    MSO.modal({ title: me?.name || store.state.session.name, narrow: true, body: (b) => {
-      b.append(h('div', { class: 'kv' }, h('dt', { text: 'Role' }), h('dd', { text: t('role_' + MSO.role()) }), h('dt', { text: 'Email' }), h('dd', { text: store.state.session.email || me?.email || '—' }), h('dt', { text: 'Workspace' }), h('dd', { text: store.state.mode === 'demo' ? 'Demo (local edits saved in this browser)' : store.state.mode === 'artifact' ? 'Shared hosted preview' : 'Studio database' })));
+    const m = MSO.modal({ title: me?.name || store.state.session.name, narrow: true, body: (b) => {
+      if (MSO.trueRole() === 'ceo') b.append(h('div', { class: 'field full', style: { marginBottom: '10px' } }, h('label', { text: 'See the studio as another role' }), h('div', { class: 'row gap-sm wrap' }, ...['pm', 'accountant', 'designer', 'freelancer'].map(r => h('button', { class: 'chip' + (store.state.session.viewAs === r ? ' on' : ''), text: t('role_' + r), onclick: () => { m.close(); MSO.viewAs(r); } })), store.state.session.viewAs ? h('button', { class: 'chip', text: '← Back to Director', onclick: () => { m.close(); MSO.viewAs(null); } }) : null), h('div', { class: 'tiny muted', text: 'A layout preview: what each role gets in the menu, on each page and in each form.' })));
+      b.append(h('div', { class: 'kv' }, h('dt', { text: 'Role' }), h('dd', { text: t('role_' + MSO.trueRole()) + (store.state.session.viewAs ? ' · previewing as ' + t('role_' + store.state.session.viewAs) : '') }), h('dt', { text: 'Email' }), h('dd', { text: store.state.session.email || me?.email || '—' }), h('dt', { text: 'Workspace' }), h('dd', { text: store.state.mode === 'demo' ? 'Demo (local edits saved in this browser)' : store.state.mode === 'artifact' ? 'Shared hosted preview' : 'Studio database' })));
       b.append(h('div', { class: 'divider mt' }), h('div', { class: 'field mt' }, h('label', { text: 'Theme' }), U.sectionTabs([{ id: 'light', l: t('light') }, { id: 'dark', l: t('dark') }, { id: 'system', l: t('system') }], MSO.theme(), (v) => { MSO.setTheme(v); renderShell(); })));
       if (store.state.mode === 'demo') b.append(h('button', { class: 'btn mt', text: 'Reset demo data', onclick: async () => { if (await MSO.confirm('Reset the demo workspace to its original state?')) { store.adapter.reset(); location.reload(); } } }));
     }, footer: [h('button', { class: 'btn', text: t('sign_out'), onclick: MSO.signOut })] });
