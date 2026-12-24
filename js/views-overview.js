@@ -47,7 +47,17 @@
 
     /* ---------- 1. How healthy are our financials? ---------- */
     if (canMoney) {
-      const byCur = E.revenueByCurrency(12, pr.fromKey); const cg = E.costGroups(12, pr.fromKey); const stamp = E.fxStamp();
+      const stamp = E.fxStamp();
+      if (F.billing) { // a billing-status view: value and cost of the work in that state, not invoices
+        const items = cur.bill.items.filter(x => x.state === F.billing); const label = { in_progress: 'In progress', ready_to_bill: 'Ready to bill', billed: 'Billed', collected: 'Collected' }[F.billing];
+        const projs = E.projectsComputed(); const value = items.reduce((a, x) => a + (x.kind === 'project' ? E.projectRevenueBase(E.project(x.id) || {}) : x.valueBase), 0); const cost = projs.reduce((a, p) => a + p.c.cost, 0); const margin = value ? (value - cost) / value * 100 : 0;
+        const byCurMap = {}; items.forEach(x => { const v = x.kind === 'project' ? (E.project(x.id)?.contractedRevenue || 0) : (E.brand(x.brandId)?.retainerValue || 0); byCurMap[x.currency] = byCurMap[x.currency] || { currency: x.currency, native: 0, base: 0, count: 0 }; byCurMap[x.currency].native += v; byCurMap[x.currency].base += x.kind === 'project' ? E.projectRevenueBase(E.project(x.id) || {}) : x.valueBase; byCurMap[x.currency].count++; }); const byCurB = Object.values(byCurMap).sort((a, b) => b.base - a.base); const totB = byCurB.reduce((a, r) => a + r.base, 0);
+        const body = h('div', { class: 'stack' });
+        body.append(h('div', { class: 'tiles' }, U.tile({ k: label + ' · contract value', v: money(value), n: items.length + ' items' + scopeLabel().replace(' · ' + label.toLowerCase(), ''), cls: 'hero' }), U.tile({ k: 'Cost of this work', v: money(cost), n: 'Labour at cost rates + direct expenses' }), U.tile({ k: 'Margin on this work', v: fmt.pct(margin), cls: margin >= 20 ? 'good' : margin >= 10 ? 'warn' : 'bad' }), U.tile({ k: 'Verified cash', v: money(cur.cash), n: 'Across all accounts at today\'s rate' })));
+        body.append(U.card('By billing currency', U.table([{ l: 'Currency', v: r => h('b', { class: 'mono', text: r.currency }) }, { l: 'Items', r: true, v: r => r.count }, { l: 'Contract value (native)', r: true, v: r => h('span', { class: 'num', text: fmt.money(r.native, r.currency) }) }, { l: 'In ' + base, r: true, v: r => h('b', { class: 'num', text: money(r.base) }) }, { l: 'Share', v: r => h('div', { class: 'row', style: { minWidth: '120px' } }, U.progress(totB ? r.base / totB * 100 : 0), h('span', { class: 'tiny num', text: fmt.pct(totB ? r.base / totB * 100 : 0) })) }], byCurB, { empty: 'Nothing in this state.' })));
+        page.append(question('How healthy are our financials?', !items.length ? 'Green' : margin >= 20 ? 'Green' : margin >= 10 ? 'Amber' : 'Red', items.length ? `${money(value)} of work is ${label.toLowerCase()}${scopeLabel().replace(' · ' + label.toLowerCase(), '')}, carrying a ${fmt.pct(margin)} margin at cost.` : `Nothing is ${label.toLowerCase()} in this scope.`, body, { label: 'Open BI', run: () => MSO.go('bi') }));
+      } else {
+      const byCur = E.revenueByCurrency(12, pr.fromKey); const cg = E.costGroups(12, pr.fromKey);
       const revP = ms.reduce((a, m) => a + m.revenue, 0), costP = ms.reduce((a, m) => a + m.expenses, 0); const marginP = revP ? (revP - costP) / revP * 100 : 0;
       const mtd = ms[ms.length - 1] || { revenue: 0, expenses: 0 };
       const exposure = byCur.filter(r => r.currency !== base).sort((a, b) => b.share - a.share)[0];
@@ -72,6 +82,7 @@
       body.append(g);
       if (months.length > 1) body.append(U.card('Revenue, cost and profit by month · ' + base, C.bars({ data: ms.map(m => ({ label: fmt.month(m.month), values: [m.revenue, m.expenses] })), names: ['Revenue', 'Cost', 'Profit'], line: ms.map(m => m.profit), height: 220, label: 'Monthly revenue, cost and profit' })));
       page.append(question('How healthy are our financials?', rag, answer, body, { label: 'Open BI', run: () => MSO.go('bi') }));
+      }
     }
 
     /* ---------- 2. Are we getting paid? ---------- */
