@@ -39,7 +39,7 @@
     { id: 'p-mutlaq', name: 'Raghda', nameAr: 'رغدة', role: 'ceo', title: 'CEO / Studio Director', email: 'raghda@example.com', capacity: 20, costRate: 420, color: '#345CFF', skills: ['Direction', 'Strategy'] },
     { id: 'p-sara', name: 'Sara Al-Dossary', nameAr: 'سارة الدوسري', role: 'pm', title: 'Project Manager', email: 'sara@example.com', capacity: 40, costRate: 260, color: '#E6009D', skills: ['Delivery', 'Client servicing'] },
     { id: 'p-omar', name: 'Omar Fathy', nameAr: 'عمر فتحي', role: 'accountant', title: 'Accountant', email: 'omar@example.com', capacity: 40, costRate: 210, color: '#5F8A00', skills: ['Invoicing', 'Reconciliation'] },
-    { id: 'p-layla', name: 'Layla Haddad', nameAr: 'ليلى حداد', role: 'designer', title: 'Senior Art Director', email: 'layla@example.com', capacity: 40, costRate: 240, color: '#C5F542', skills: ['Branding', 'Campaign', 'KV'], leave: [{ type: 'Sick leave', from: day(-6), to: day(-5), requestId: 'lr-3' }] },
+    { id: 'p-layla', name: 'Layla Haddad', nameAr: 'ليلى حداد', role: 'designer', title: 'Senior Art Director', email: 'layla@example.com', capacity: 40, costRate: 240, color: '#C5F542', skills: ['Branding', 'Campaign', 'KV'], leave: [{ type: 'Sick leave', from: day(-4), to: day(-3), requestId: 'lr-3' }] },
     { id: 'p-yousef', name: 'Yousef Nasser', nameAr: 'يوسف ناصر', role: 'designer', title: 'Motion Designer', email: 'yousef@example.com', capacity: 40, costRate: 230, color: '#345CFF', skills: ['Motion', 'Reels', '3D'] },
     { id: 'p-nour', name: 'Nour El-Sayed', nameAr: 'نور السيد', role: 'designer', title: 'Social Designer', email: 'nour@example.com', capacity: 40, costRate: 190, color: '#E6009D', skills: ['Social', 'Layout'] },
     { id: 'p-khalid', name: 'Khalid Mansour', nameAr: 'خالد منصور', role: 'designer', title: 'Graphic Designer', email: 'khalid@example.com', capacity: 40, costRate: 190, color: '#5F8A00', skills: ['Print', 'Packaging', 'Social'] },
@@ -264,7 +264,7 @@
   const leaveRequests = [
     { id: 'lr-1', personId: 'p-nour', type: 'Annual leave', from: day(9), to: day(12), reason: 'Family trip', status: 'pending', createdAt: day(-1) + 'T09:10' },
     { id: 'lr-2', personId: 'p-khalid', type: 'Training', from: day(14), to: day(14), reason: 'Packaging masterclass', status: 'pending', createdAt: day(0) + 'T08:40' },
-    { id: 'lr-3', personId: 'p-layla', type: 'Sick leave', from: day(-6), to: day(-5), reason: '', status: 'approved', decidedBy: 'p-sara', decidedAt: day(-6) + 'T10:00', createdAt: day(-6) + 'T08:00' }
+    { id: 'lr-3', personId: 'p-layla', type: 'Sick leave', from: day(-4), to: day(-3), reason: '', status: 'approved', decidedBy: 'p-sara', decidedAt: day(-6) + 'T10:00', createdAt: day(-6) + 'T08:00' }
   ];
   const notifications = [
     { id: 'n-1', personId: 'p-layla', type: 'task', title: 'Amend assigned to you: MCS-003 · Client amends · round 3 colour pass', body: 'Sara Al-Dossary assigned you a Design task, due ' + day(3) + ' (round 3, client request).', link: '#pipeline/pr-mcs-003', createdAt: day(0) + 'T08:40' },

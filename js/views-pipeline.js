@@ -98,14 +98,14 @@
   }
 
   // Month calendar component shared with the Calendar module. events: [{date, label, cls, ...}]
-  MSO.monthCalendar = function (events, { onEvent, month, onMonth } = {}) {
+  MSO.monthCalendar = function (events, { onEvent, month, onMonth, onDay } = {}) {
     const base = month ? new Date(month + '-01T12:00:00') : MSO.now(); const y = base.getFullYear(), m = base.getMonth();
     const first = new Date(y, m, 1); const start = new Date(first); start.setDate(1 - first.getDay()); const days = []; for (let i = 0; i < 42; i++) { const d = new Date(start); d.setDate(start.getDate() + i); days.push(d); }
     const wrap = h('div', { class: 'stack' });
     const head = h('div', { class: 'row between' }, h('h2', { text: first.toLocaleDateString(MSO.isRTL() ? 'ar' : 'en-GB', { month: 'long', year: 'numeric' }) }), onMonth ? h('div', { class: 'row' }, h('button', { class: 'btn sm', text: '‹', onclick: () => onMonth(new Date(y, m - 1, 1).toISOString().slice(0, 7)) }), h('button', { class: 'btn sm', text: t('today'), onclick: () => onMonth(MSO.today().slice(0, 7)) }), h('button', { class: 'btn sm', text: '›', onclick: () => onMonth(new Date(y, m + 1, 1).toISOString().slice(0, 7)) })) : null);
     const cal = h('div', { class: 'cal' }); const names = MSO.isRTL() ? ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']; names.forEach(n => cal.append(h('div', { class: 'dh', text: n })));
     const ww = store.state.settings.workweek.days; const today = MSO.today();
-    for (const d of days) { const iso = d.toISOString().slice(0, 10); const cell = h('div', { class: 'd' + (d.getMonth() !== m ? ' off' : '') + (!ww.includes(d.getDay()) ? ' off' : '') + (iso === today ? ' today' : '') }, h('span', { class: 'dn', text: d.getDate() })); const evs = events.filter(e => e.date === iso); evs.slice(0, 4).forEach(ev => cell.append(h('div', { class: 'ev ' + (ev.cls || ''), text: ev.label, title: ev.title || ev.label, onclick: () => onEvent && onEvent(ev) }))); if (evs.length > 4) cell.append(h('div', { class: 'tiny muted', text: '+' + (evs.length - 4) + ' more' })); cal.append(cell); }
+    for (const d of days) { const iso = d.toISOString().slice(0, 10); const dayOpen = onDay === null ? null : (onDay || (date => MSO.openDay && MSO.openDay(date))); const cell = h('div', { class: 'd' + (d.getMonth() !== m ? ' off' : '') + (!ww.includes(d.getDay()) ? ' off' : '') + (iso === today ? ' today' : '') + (dayOpen ? ' clickable' : ''), title: dayOpen ? fmt.dateLong(iso) + ' · click to open the day' : null, onclick: dayOpen ? (e => { if (!e.target.closest('.ev')) dayOpen(iso); }) : null }, h('span', { class: 'dn', text: d.getDate() })); const evs = events.filter(e => e.date === iso); evs.slice(0, 4).forEach(ev => cell.append(h('div', { class: 'ev ' + (ev.cls || ''), text: ev.label, title: ev.title || ev.label, onclick: e => { e.stopPropagation(); onEvent && onEvent(ev); } }))); if (evs.length > 4) cell.append(h('div', { class: 'tiny muted', text: '+' + (evs.length - 4) + ' more' })); cal.append(cell); }
     wrap.append(head, cal); return wrap;
   };
 

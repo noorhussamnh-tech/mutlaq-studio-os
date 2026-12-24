@@ -6,7 +6,7 @@
   MSO.views = {};
   MSO.ui = {};
   const NAV = [
-    { id: 'overview', icon: 'overview' }, { id: 'pipeline', icon: 'pipeline' }, { id: 'workspace', icon: 'workspace' }, { id: 'review', icon: 'review' },
+    { id: 'overview', icon: 'overview' }, { id: 'pipeline', icon: 'pipeline' }, { id: 'workspace', icon: 'workspace' }, { id: 'review', icon: 'review' }, { id: 'leave', icon: 'leave' },
     { id: 'brands', icon: 'brands' }, { id: 'resources', icon: 'resources' }, { id: 'calendar', icon: 'calendar' }, { id: 'finance', icon: 'finance' },
     { id: 'bi', icon: 'bi' }, { id: 'integrations', icon: 'integrations' }, { id: 'settings', icon: 'settings' }
   ];
@@ -314,8 +314,8 @@
     const { nav } = MSO.shell; nav.innerHTML = ''; const role = MSO.role(); const route = currentRoute();
     const alerts = MSO.can('overview') ? E.alerts().filter(a => ['critical', 'high'].includes(a.sev)).length : 0;
     const pending = role === 'pm' || role === 'ceo' ? store.list('submissions').filter(s => s.status === 'internal_review').length : MSO.isExternal(role) ? store.list('submissions').filter(s => s.personId === MSO.session().personId && s.status === 'revisions').length : 0;
-    const groups = [['Studio', ['overview', 'pipeline', 'workspace', 'review']], ['Accounts', ['brands', 'resources', 'calendar']], ['Business', ['finance', 'bi']], ['System', ['integrations', 'settings']]];
-    for (const [label, ids] of groups) { const items = ids.filter(id => MSO.can(id, role)); if (!items.length) continue; nav.append(h('div', { class: 'navsec', text: label })); for (const id of items) { const n = NAV.find(x => x.id === id); const a = h('a', { href: '#' + id, class: route === id ? 'active' : '', html: icon(n.icon) + `<span>${esc(t('nav_' + id))}</span>` }); if (id === 'overview' && alerts) a.append(h('span', { class: 'badge', text: alerts })); if (id === 'review' && pending) a.append(h('span', { class: 'badge', text: pending })); a.onclick = () => { MSO.shell.app.classList.remove('rail-open'); document.querySelector('.scrim.rail')?.remove(); }; nav.append(a); } }
+    const groups = [['Studio', ['overview', 'pipeline', 'workspace', 'review', 'leave']], ['Accounts', ['brands', 'resources', 'calendar']], ['Business', ['finance', 'bi']], ['System', ['integrations', 'settings']]];
+    for (const [label, ids] of groups) { const items = ids.filter(id => MSO.can(id, role)); if (!items.length) continue; nav.append(h('div', { class: 'navsec', text: label })); for (const id of items) { const n = NAV.find(x => x.id === id); const a = h('a', { href: '#' + id, class: route === id ? 'active' : '', html: icon(n.icon) + `<span>${esc(t('nav_' + id))}</span>` }); if (id === 'overview' && alerts) a.append(h('span', { class: 'badge', text: alerts })); if (id === 'review' && pending) a.append(h('span', { class: 'badge', text: pending })); if (id === 'leave' && ['ceo', 'pm'].includes(role)) { const lp = store.list('leaveRequests').filter(x => x.status === 'pending').length; if (lp) a.append(h('span', { class: 'badge', text: lp })); } a.onclick = () => { MSO.shell.app.classList.remove('rail-open'); document.querySelector('.scrim.rail')?.remove(); }; nav.append(a); } }
   }
   function currentRoute() { const hsh = location.hash.slice(1); const [v] = hsh.split('-'); const full = hsh; if (MSO.views[full]) return full; if (MSO.views[v]) return v; return ROLE_HOME[MSO.role()] || 'overview'; }
   function render(soft) {
