@@ -70,7 +70,7 @@ function readToken(request) {
   const auth = request.headers.get('Authorization') || ''; if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
   const cookie = request.headers.get('Cookie') || ''; const m = cookie.match(/(?:^|;\s*)mso_session=([a-f0-9]{64})/); return m ? m[1] : null;
 }
-const cookieFor = (token, request) => `mso_session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${new URL(request.url).protocol === 'https:' ? '; Secure' : ''}`;
+const cookieFor = (token, request, remember = true) => `mso_session=${token}; HttpOnly; Path=/; SameSite=Lax${remember ? '; Max-Age=' + SESSION_DAYS * 86400 : ''}${new URL(request.url).protocol === 'https:' ? '; Secure' : ''}`;
 const clearCookie = () => 'mso_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0';
 async function readBody(request) { try { return await request.json(); } catch (e) { throw fail('Invalid JSON body'); } }
 
@@ -148,7 +148,7 @@ async function api(request, env, url, ctx) {
     if (!u) { await hashPassword(password, undefined); throw fail('Email or password is incorrect.', 401); }
     const { hash } = await hashPassword(password, u.salt); if (!timingSafeEqual(hash, u.pass_hash)) throw fail('Email or password is incorrect.', 401);
     const token = await createSession(env, u.id);
-    return json({ user: { id: u.id, email: u.email, displayName: u.display_name, role: u.role, personId: u.person_id }, token }, 200, { 'set-cookie': cookieFor(token, request) });
+    return json({ user: { id: u.id, email: u.email, displayName: u.display_name, role: u.role, personId: u.person_id }, token }, 200, { 'set-cookie': cookieFor(token, request, b.remember !== false) });
   }
   if (path === '/auth/logout' && method === 'POST') { const token = readToken(request); if (token) await env.DB.prepare('delete from sessions where token = ?').bind(token).run(); return json({ ok: true }, 200, { 'set-cookie': clearCookie() }); }
 

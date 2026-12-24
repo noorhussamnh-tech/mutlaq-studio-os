@@ -24,7 +24,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font
 [lang="ar"] body, html[lang="ar"]{font-family:"IBM Plex Sans Arabic",var(--font)}
 html[lang="ar"] body{font-family:"IBM Plex Sans Arabic",var(--font)}
 h1,h2,h3,h4{margin:0;letter-spacing:-.02em;text-wrap:balance;font-weight:700}
-h1{font-size:26px;line-height:1.15} h2{font-size:18px} h3{font-size:14px} h4{font-size:12.5px;font-weight:600;color:var(--ink-soft)}
+h1{font-size:34px;line-height:1.12} h2{font-size:20px} h3{font-size:17px;font-family:var(--font-head);letter-spacing:-.01em} h4{font-size:12.5px;font-weight:600;color:var(--ink-soft)}
 p{margin:0} a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0}
@@ -112,7 +112,7 @@ textarea.input{height:auto;min-height:84px;padding:9px 11px;resize:vertical;line
 .span2{grid-column:span 2} @media (max-width:900px){.span2{grid-column:span 1}}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .tile{background:var(--surface);border:1px solid var(--rule);border-radius:var(--r);padding:13px 14px 11px;min-width:0;position:relative;overflow:hidden}
-.tile .k{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft)}
+.tile .k{font-family:var(--font-head);font-size:15px;font-weight:700;letter-spacing:-.01em;text-transform:none;color:var(--ink);line-height:1.2}
 .tile .v{font-size:24px;font-weight:800;letter-spacing:-.03em;line-height:1.1;margin-top:6px;font-family:var(--mono)}
 .tile .v small{font-size:12px;color:var(--ink-soft);font-weight:500;font-family:var(--font)} .tile .n{font-size:11.5px;color:var(--ink-soft);margin-top:4px}
 .tile.hero{background:var(--ink);color:var(--bg);border-color:var(--ink)} .tile.hero .k,.tile.hero .n{color:color-mix(in oklab,var(--bg) 70%,transparent)}
@@ -230,7 +230,7 @@ td.r,th.r{text-align:end} td.nowrap{white-space:nowrap} tfoot td{font-weight:700
   .app.rail-open .rail{transform:none} .app.collapsed .brand .name,.app.collapsed .nav span,.app.collapsed .navsec,.app.collapsed .rail-foot .txt,.app.collapsed .brand .sub{display:initial}
   .app.collapsed .brand .sub{display:flex} .app.collapsed .nav span{display:inline}
   .searchbox{width:auto;flex:1} .searchbox .ph{display:none} .searchbox kbd{display:none} .topbar{padding:0 12px} .main{padding:12px 12px 70px}
-  .tile .v{font-size:20px} .pagehead h1{font-size:22px} .drawer{width:100%}
+  .tile .v{font-size:20px} .pagehead h1{font-size:26px} .tile .k{font-size:14px} .drawer{width:100%}
   .cal .d{min-height:64px} .gantt{grid-template-columns:140px 1fr}
 }
 .mobilemenu{display:none} @media (max-width:760px){.mobilemenu{display:grid}}
@@ -275,7 +275,9 @@ h1,h2,.auth .art h1{font-family:var(--font-head)} html[lang="ar"] h1,html[lang="
 .themetoggle{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 10px 0 8px;border-radius:999px;border:1px solid var(--rule-firm);background:var(--surface);font-size:12.5px;font-weight:600;color:var(--ink-soft)}
 .themetoggle:hover{color:var(--ink);border-color:var(--ink-faint)} .themetoggle .ic{width:16px;height:16px} @media (max-width:760px){.themetoggle span{display:none}}
 /* ---- question-led overview ---- */
-.q{padding:18px 20px 20px}.q .qhead{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px;flex-wrap:wrap}.q .qhead h2{font-size:22px;margin:0 0 6px;letter-spacing:-.02em}
+.q{padding:18px 20px 20px}.q .qhead{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px;flex-wrap:wrap}.q .qhead h2{font-size:26px;margin:0 0 6px;letter-spacing:-.02em}
 .q .qanswer{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--ink-soft)}.q .qanswer .pill{font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
 .q .tiles{margin-bottom:14px}.q .card{box-shadow:none}
 .filterbar{padding:8px 12px;border:1px solid var(--rule);border-radius:var(--r);background:var(--surface);gap:8px}.filterbar select,.filterbar input{font-size:12.5px}
+
+html[lang="ar"] h3,html[lang="ar"] .tile .k{font-family:var(--font-head-ar)} .tile.hero .k{color:inherit}

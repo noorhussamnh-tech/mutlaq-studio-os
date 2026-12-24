@@ -185,7 +185,7 @@
   function cloudflareAuth() {
     return { kind: 'cloudflare', boot: bootCloudflare, catalogue: null,
       async loadCatalogue() { try { const c = await MSO.api('GET', '/auth/catalogue'); this.catalogue = c.teams || {}; } catch (e) { this.catalogue = {}; } },
-      async signIn(email, password) { try { const d = await MSO.api('POST', '/auth/login', { email, password }); if (d.token && CFG.API_URL) { MSO._apiToken = d.token; try { localStorage.setItem('mso.token', d.token); } catch (e) {} } return {}; } catch (e) { return { error: e.message }; } },
+      async signIn(email, password, remember = true) { try { const d = await MSO.api('POST', '/auth/login', { email, password, remember }); if (d.token && CFG.API_URL) { MSO._apiToken = d.token; try { (remember ? localStorage : sessionStorage).setItem('mso.token', d.token); } catch (e) {} } return {}; } catch (e) { return { error: e.message }; } },
       async signUp(email, password, name, req = {}) { try { const d = await MSO.api('POST', '/auth/signup', { email, password, name, team: req.team || '', title: req.title || '' }); if (d.token && CFG.API_URL) { MSO._apiToken = d.token; try { localStorage.setItem('mso.token', d.token); } catch (e) {} } return { created: true, signedIn: true, firstUser: d.firstUser }; } catch (e) { return { error: e.message }; } },
       async signOut() { try { await MSO.api('POST', '/auth/logout'); } catch (e) {} MSO._apiToken = null; try { localStorage.removeItem('mso.token'); } catch (e) {} } };
   }
@@ -197,7 +197,7 @@
       googleSignIn() { return MSO.sb.auth.signInWithOAuth({ provider: 'google', options: { scopes: CFG.GOOGLE_GMAIL_SCOPES, queryParams: { access_type: 'offline', prompt: 'consent' }, redirectTo: location.origin + location.pathname } }); } };
   }
   async function bootCloudflare() {
-    try { MSO._apiToken = CFG.API_URL ? localStorage.getItem('mso.token') : null; } catch (e) {}
+    try { MSO._apiToken = CFG.API_URL ? (localStorage.getItem('mso.token') || sessionStorage.getItem('mso.token')) : null; } catch (e) {}
     let me; try { me = await MSO.api('GET', '/auth/me'); } catch (e) { renderAuth('The studio API is not reachable: ' + e.message); return; }
     if (!me || !me.user) { if (!MSO.auth.catalogue) await MSO.auth.loadCatalogue(); renderAuth(); return; }
     const u = me.user; if (!u.role) { renderPending(u); return; }
@@ -244,7 +244,7 @@
     const root = document.getElementById('root'); root.innerHTML = '';
     const box = h('div', { class: 'box' });
     if (MSO.auth) {
-      const f = MSO.form([{ k: 'email', label: t('email'), type: 'email', required: true, full: true, placeholder: 'you@studio.com' }, { k: 'password', label: t('password'), type: 'password', required: true, full: true }]);
+      const f = MSO.form([{ k: 'email', label: t('email'), type: 'email', required: true, full: true, placeholder: 'you@studio.com' }, { k: 'password', label: t('password'), type: 'password', required: true, full: true }, { k: 'remember', label: 'Remember me on this device for 30 days', type: 'checkbox', full: true }], { remember: true });
       // New-account fields, revealed by "Create an account"
       const cat = MSO.auth.catalogue || {}; const teams = Object.keys(cat);
       const teamSel = h('select', { class: 'input', id: 'f_team' }, h('option', { value: '', text: 'Choose your team…' }), ...teams.map(tm => h('option', { value: tm, text: tm })));
@@ -256,7 +256,7 @@
       const msg = h('div', { class: 'small', style: { color: 'var(--bad)' }, text: err || '' });
       const go = h('button', { class: 'btn primary', text: t('sign_in'), style: { height: '40px' } });
       const signup = h('button', { class: 'btn ghost', text: 'Create an account' });
-      go.onclick = async () => { if (creating) return; const v = f.values(); if (!v.email || !v.password) return; go.textContent = t('signing_in'); go.disabled = true; const { error } = await MSO.auth.signIn(v.email, v.password); if (error) { msg.style.color = 'var(--bad)'; msg.textContent = error; go.textContent = t('sign_in'); go.disabled = false; } else MSO.auth.boot(); };
+      go.onclick = async () => { if (creating) return; const v = f.values(); if (!v.email || !v.password) return; go.textContent = t('signing_in'); go.disabled = true; const { error } = await MSO.auth.signIn(v.email, v.password, v.remember !== false); if (error) { msg.style.color = 'var(--bad)'; msg.textContent = error; go.textContent = t('sign_in'); go.disabled = false; } else MSO.auth.boot(); };
       signup.onclick = async () => {
         if (!creating) { creating = true; extra.style.display = ''; signup.textContent = 'Create my account'; signup.className = 'btn primary'; go.className = 'btn ghost'; go.textContent = 'I already have an account'; box.querySelector('h2').textContent = 'Join the studio'; nameIn.focus(); return; }
         const v = f.values(); if (!v.email || !v.password) { msg.style.color = 'var(--bad)'; msg.textContent = 'Enter an email and a password (8+ characters) first.'; return; }
