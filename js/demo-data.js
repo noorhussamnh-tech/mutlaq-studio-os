@@ -266,6 +266,15 @@
     { id: 'lr-2', personId: 'p-khalid', type: 'Training', from: day(14), to: day(14), reason: 'Packaging masterclass', status: 'pending', createdAt: day(0) + 'T08:40' },
     { id: 'lr-3', personId: 'p-layla', type: 'Sick leave', from: day(-6), to: day(-5), reason: '', status: 'approved', decidedBy: 'p-sara', decidedAt: day(-6) + 'T10:00', createdAt: day(-6) + 'T08:00' }
   ];
+  const notifications = [
+    { id: 'n-1', personId: 'p-layla', type: 'task', title: 'Amend assigned to you: MCS-003 · Client amends · round 3 colour pass', body: 'Sara Al-Dossary assigned you a Design task, due ' + day(3) + ' (round 3, client request).', link: '#pipeline/pr-mcs-003', createdAt: day(0) + 'T08:40' },
+    { id: 'n-2', personId: 'p-layla', type: 'review', title: 'Marina KV — route A v3: sent to the client', body: 'By Sara Al-Dossary on MCS-008.', link: '#review', createdAt: day(-1) + 'T17:05' },
+    { id: 'n-3', personId: 'p-layla', type: 'leave', title: 'Leave approved: Sick leave ' + day(-6) + ' to ' + day(-5), body: 'Approved by Sara Al-Dossary. Your capacity is updated.', link: '#workspace', createdAt: day(-6) + 'T10:00', readAt: day(-6) + 'T12:00' },
+    { id: 'n-4', personId: 'p-mutlaq', type: 'leave', title: 'Leave request from Nour El-Sayed', body: 'Annual leave, ' + day(9) + ' to ' + day(12) + '. Approve or decline from the Overview.', link: '#overview', createdAt: day(-1) + 'T09:10' },
+    { id: 'n-5', personId: 'p-sara', type: 'review', title: 'New design to review: Mark exploration — v5', body: 'Layla Haddad submitted it on MCS-010.', link: '#review', createdAt: day(0) + 'T08:30' },
+    { id: 'n-6', personId: 'p-sara', type: 'project', title: 'Extension requested on MCS-012', body: 'Khalid Mansour asks to move the internal deadline to ' + day(4) + ': Printer dieline arrives Thursday; need two days after.', link: '#pipeline/pr-mcs-012', createdAt: day(-2) + 'T10:00' },
+    { id: 'n-7', personId: 'p-rami', type: 'project', title: 'You were added to MCS-005 · December newsletter + socials', body: 'Sara Al-Dossary added you to the team; client deadline ' + day(7) + '.', link: '#pipeline/pr-mcs-005', createdAt: day(-3) + 'T11:20' }
+  ];
   const extensionRequests = [
     { id: 'er1', projectId: 'pr-mcs-012', by: 'p-khalid', requestedDeadline: day(4), reason: 'Printer dieline arrives Thursday; need two days after.', at: day(-2) + 'T10:00', status: 'pending' }
   ];
@@ -274,5 +283,5 @@
   const fxHistory = []; for (let d = 400; d >= 0; d--) { const dt = new Date(TODAY); dt.setDate(dt.getDate() - d); const iso = dt.toISOString().slice(0, 10); const w = Math.sin(d / 23) * 0.6 + Math.sin(d / 61) * 0.9; fxHistory.push({ date: iso, source: 'demo', rates: { USD: 1, SAR: 3.75, AED: 3.6725, EGP: +(50.2 + w + d * 0.004).toFixed(3), KWD: +(0.3075 + Math.sin(d / 40) * 0.0012).toFixed(5), EUR: +(0.92 + Math.sin(d / 33) * 0.02).toFixed(4), GBP: +(0.79 + Math.sin(d / 29) * 0.015).toFixed(4) } }); }
   const fx = { latest: fxHistory[fxHistory.length - 1], history: fxHistory };
 
-  window.DEMO_DATA = { fx, meta: { label: 'Demo data', generatedFor: iso(TODAY) }, settings, people, brands, projects, timeEntries, submissions, invoices, expenses, transactions, activity, extensionRequests, leaveRequests, tasks };
+  window.DEMO_DATA = { fx, meta: { label: 'Demo data', generatedFor: iso(TODAY) }, settings, people, brands, projects, timeEntries, submissions, invoices, expenses, transactions, activity, extensionRequests, leaveRequests, tasks, notifications };
 })();

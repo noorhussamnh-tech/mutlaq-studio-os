@@ -34,8 +34,49 @@ async function fxPayload(env) {
   return { latest: history[history.length - 1] || null, history };
 }
 
+/* ---------- notifications & email ---------- */
+async function sendEmail(env, to, subject, html) {
+  if (!env.RESEND_API_KEY || !to) return false;
+  try { const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: env.EMAIL_FROM || 'Mutlaq Studio <notifications@mutlaqstudio.com>', to: [to], subject, html }) }); return r.ok; } catch (e) { console.log('email failed', e.message); return false; }
+}
+const emailShell = (title, body, link, env) => `<div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;padding:28px;color:#0F2F34"><div style="height:5px;background:linear-gradient(90deg,#0B4F5A,#4FD1D9);border-radius:3px;margin-bottom:22px"></div><h2 style="margin:0 0 8px;font-size:20px">${title}</h2><p style="margin:0 0 18px;line-height:1.5;color:#4E6B6F">${body || ''}</p>${link ? `<a href="${(env.APP_URL || '').replace(/\/$/, '')}/${link}" style="display:inline-block;background:#06262B;color:#fff;text-decoration:none;padding:10px 16px;border-radius:10px;font-weight:600">Open in Mutlaq Studio</a>` : ''}<p style="margin:26px 0 0;font-size:12px;color:#8FA6A9">Mutlaq Studio Absolute Wizard · you can change how you receive these under Settings → Preferences.</p></div>`;
+async function notify(env, ctx, personIds, type, title, body, link) {
+  const ids = [...new Set((Array.isArray(personIds) ? personIds : [personIds]).filter(Boolean))]; if (!ids.length) return;
+  const stmts = []; const rows = [];
+  for (const pid of ids) { const id = 'n-' + randomToken().slice(0, 12); rows.push({ id, pid }); stmts.push(env.DB.prepare('insert into notifications (id, person_id, type, title, body, link, created_at) values (?,?,?,?,?,?,?)').bind(id, pid, type, title, body || '', link || '', now())); }
+  await env.DB.batch(stmts);
+  if (!env.RESEND_API_KEY) return;
+  const job = (async () => { for (const r of rows) { const u = await env.DB.prepare("select email, notify_email from users where person_id = ? and status = 'active'").bind(r.pid).first(); if (!u || u.notify_email !== 'instant') continue; const ok = await sendEmail(env, u.email, title, emailShell(title, body, link, env)); if (ok) await env.DB.prepare('update notifications set emailed_at = ? where id = ?').bind(now(), r.id).run(); } })();
+  if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+}
+async function sendDigests(env) { // daily: one mail per person with everything not yet emailed
+  if (!env.RESEND_API_KEY) return;
+  const users = (await env.DB.prepare("select email, person_id from users where notify_email = 'daily' and status = 'active' and person_id is not null").all()).results || [];
+  for (const u of users) { const items = (await env.DB.prepare('select id, title, body, link from notifications where person_id = ? and emailed_at is null and created_at > ? order by created_at').bind(u.person_id, new Date(Date.now() - 36 * 3600e3).toISOString()).all()).results || []; if (!items.length) continue;
+    const html = emailShell(`Your studio digest · ${items.length} update${items.length > 1 ? 's' : ''}`, items.map(i => `<div style="padding:8px 0;border-top:1px solid #E0E9EA"><b>${i.title}</b><br>${i.body || ''}</div>`).join(''), 'overview', env);
+    if (await sendEmail(env, u.email, `Studio digest: ${items.length} update${items.length > 1 ? 's' : ''}`, html)) await env.DB.batch(items.map(i => env.DB.prepare('update notifications set emailed_at = ? where id = ?').bind(now(), i.id))); }
+}
+const personName = async (env, pid) => { if (!pid) return '—'; const r = await env.DB.prepare("select data from docs where collection = 'people' and id = ?").bind(pid).first(); return r ? (JSON.parse(r.data).name || '—') : '—'; };
+const projectLabel = async (env, pid) => { const r = await env.DB.prepare("select data from docs where collection = 'projects' and id = ?").bind(pid).first(); if (!r) return { code: '', name: '', pmId: null, designerIds: [] }; const p = JSON.parse(r.data); return { code: p.code || '', name: p.name || '', pmId: p.pmId, designerIds: p.designerIds || [] }; };
+async function managers(env) { const rows = (await env.DB.prepare("select data from docs where collection = 'people'").all()).results || []; return rows.map(r => JSON.parse(r.data)).filter(p => p.role === 'ceo' || p.role === 'pm').map(p => p.id); }
+// Events worth telling someone about, derived from what changed. Runs after a successful write.
+async function emitEvents(env, ctx, c, doc, existing, user) {
+  const me = user.personId; const who = await personName(env, me);
+  if (c === 'tasks') { const p = await projectLabel(env, doc.projectId); const label = `${p.code} · ${doc.title}`;
+    if (doc.assigneeId && doc.assigneeId !== me && (!existing || existing.assigneeId !== doc.assigneeId)) await notify(env, ctx, doc.assigneeId, 'task', doc.type === 'Amend' ? `Amend assigned to you: ${label}` : `New task assigned to you: ${label}`, `${who} assigned you a ${doc.discipline} task${doc.due ? ', due ' + doc.due : ''}${doc.type === 'Amend' ? ' (round ' + (doc.round || 1) + ', ' + (doc.amendSource === 'client' ? 'client request' : 'internal fix') + ')' : ''}.`, '#pipeline/' + doc.projectId);
+    if (existing && existing.status !== 'done' && doc.status === 'done' && p.pmId && p.pmId !== me) await notify(env, ctx, p.pmId, 'task', `Task completed: ${label}`, `${who} marked it done.`, '#pipeline/' + doc.projectId); }
+  if (c === 'leaveRequests') { if (!existing && doc.status === 'pending') await notify(env, ctx, (await managers(env)).filter(x => x !== me), 'leave', `Leave request from ${who}`, `${doc.type}, ${doc.from}${doc.to !== doc.from ? ' to ' + doc.to : ''}. Approve or decline from the Overview.`, '#overview');
+    if (existing && existing.status === 'pending' && ['approved', 'declined'].includes(doc.status) && doc.personId !== me) await notify(env, ctx, doc.personId, 'leave', `Leave ${doc.status}: ${doc.type} ${doc.from}${doc.to !== doc.from ? ' to ' + doc.to : ''}`, doc.status === 'approved' ? `Approved by ${who}. Your capacity is updated.` : `Declined by ${who}${doc.note ? ': ' + doc.note : ''}.`, '#workspace'); }
+  if (c === 'submissions') { const p = await projectLabel(env, doc.projectId); const label = `${doc.title} v${doc.version}`;
+    if (!existing && p.pmId && p.pmId !== me) await notify(env, ctx, p.pmId, 'review', `New design to review: ${label}`, `${who} submitted it on ${p.code}.`, '#review');
+    if (existing && existing.status !== doc.status && doc.personId && doc.personId !== me && ['approved', 'revisions', 'rejected', 'client_review'].includes(doc.status)) await notify(env, ctx, doc.personId, 'review', `${label}: ${({ approved: 'approved', revisions: 'changes requested', rejected: 'rejected', client_review: 'sent to the client' })[doc.status]}`, `By ${who} on ${p.code}.`, '#review'); }
+  if (c === 'projects') { const added = (doc.designerIds || []).filter(x => !(existing?.designerIds || []).includes(x) && x !== me); if (added.length) await notify(env, ctx, added, 'project', `You were added to ${doc.code} · ${doc.name}`, `${who} added you to the team${doc.clientDeadline ? '; client deadline ' + doc.clientDeadline : ''}.`, '#pipeline/' + doc.id);
+    if (existing && (existing.clientDeadline !== doc.clientDeadline || existing.internalDeadline !== doc.internalDeadline)) await notify(env, ctx, (doc.designerIds || []).filter(x => x !== me), 'project', `Deadline changed on ${doc.code}`, `Internal ${doc.internalDeadline}, client ${doc.clientDeadline} (was ${existing.internalDeadline} / ${existing.clientDeadline}).`, '#pipeline/' + doc.id); }
+  if (c === 'extensionRequests') { const p = await projectLabel(env, doc.projectId); if (!existing && p.pmId && p.pmId !== me) await notify(env, ctx, p.pmId, 'project', `Extension requested on ${p.code}`, `${who} asks to move the internal deadline to ${doc.requestedDeadline}: ${doc.reason || ''}`, '#pipeline/' + doc.projectId); if (existing && existing.status === 'pending' && doc.status !== 'pending' && doc.by && doc.by !== me) await notify(env, ctx, doc.by, 'project', `Extension ${doc.status} on ${p.code}`, `Decided by ${who}.`, '#pipeline/' + doc.projectId); }
+}
+
 export default {
-  async scheduled(event, env, ctx) { await ensureFx(env, null); },
+  async scheduled(event, env, ctx) { await ensureFx(env, null); if (event && event.cron === '0 6 * * *') await sendDigests(env); },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
@@ -77,11 +118,11 @@ async function readBody(request) { try { return await request.json(); } catch (e
 /* ---------- auth ---------- */
 async function currentUser(request, env) {
   const token = readToken(request); if (!token) return null;
-  const row = await env.DB.prepare('select u.id, u.email, u.display_name, u.role, u.person_id, u.requested_role, u.requested_title, u.requested_team, u.status, u.decline_reason, s.expires_at from sessions s join users u on u.id = s.user_id where s.token = ?').bind(token).first();
+  const row = await env.DB.prepare('select u.id, u.email, u.display_name, u.role, u.person_id, u.requested_role, u.requested_title, u.requested_team, u.status, u.decline_reason, u.notify_email, s.expires_at from sessions s join users u on u.id = s.user_id where s.token = ?').bind(token).first();
   if (!row) return null; if (row.expires_at < now()) { await env.DB.prepare('delete from sessions where token = ?').bind(token).run(); return null; }
-  return { id: row.id, email: row.email, displayName: row.display_name, role: row.role, personId: row.person_id, requestedRole: row.requested_role, requestedTitle: row.requested_title, requestedTeam: row.requested_team, status: row.status, declineReason: row.decline_reason, token };
+  return { id: row.id, email: row.email, displayName: row.display_name, role: row.role, personId: row.person_id, requestedRole: row.requested_role, requestedTitle: row.requested_title, requestedTeam: row.requested_team, status: row.status, declineReason: row.decline_reason, notifyEmail: row.notify_email || 'instant', token };
 }
-const publicUser = u => ({ id: u.id, email: u.email, displayName: u.displayName, role: u.role, personId: u.personId, requestedRole: u.requestedRole || null, requestedTitle: u.requestedTitle || null, requestedTeam: u.requestedTeam || null, status: u.status || (u.role ? 'active' : 'pending'), declineReason: u.declineReason || null });
+const publicUser = u => ({ id: u.id, email: u.email, displayName: u.displayName, role: u.role, personId: u.personId, requestedRole: u.requestedRole || null, requestedTitle: u.requestedTitle || null, requestedTeam: u.requestedTeam || null, status: u.status || (u.role ? 'active' : 'pending'), declineReason: u.declineReason || null, notifyEmail: u.notifyEmail || 'instant' });
 async function createSession(env, userId) { const token = randomToken(); const exp = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString(); await env.DB.prepare('insert into sessions (token, user_id, created_at, expires_at) values (?,?,?,?)').bind(token, userId, now(), exp).run(); return token; }
 
 /* ---------- access rules ---------- */
@@ -128,7 +169,7 @@ const UPSERT = 'insert into docs (collection, id, data, project_id, person_id, b
 async function api(request, env, url, ctx) {
   const path = url.pathname.replace(/^\/api/, '') || '/'; const method = request.method;
   if (method === 'OPTIONS') return new Response(null, { status: 204 });
-  if (path === '/health') return json({ ok: true, service: 'mutlaq-studio-os', time: now() });
+  if (path === '/health') return json({ ok: true, service: 'mutlaq-studio-os', time: now(), email: !!env.RESEND_API_KEY });
   if (path === '/auth/catalogue') return json({ teams: Object.fromEntries(Object.entries(TEAMS).map(([k, v]) => [k, v.titles])) });
 
   if (path === '/auth/signup' && method === 'POST') {
@@ -194,6 +235,7 @@ async function api(request, env, url, ctx) {
       if (match) personId = match.id; else { personId = 'p-' + randomToken().slice(0, 8); const person = { id: personId, name: t.displayName || t.email.split('@')[0], nameAr: '', role, title: t.requestedTitle || role, email: t.email, capacity: role === 'ceo' ? 20 : 40, costRate: DEFAULT_RATE[role], color: COLORS[people.length % COLORS.length], skills: [], leave: [], team: t.requestedTeam || null }; await env.DB.prepare(UPSERT).bind(...rowFor('people', person)).run(); }
     }
     await env.DB.prepare("update users set role = ?, person_id = ?, status = 'active', approved_by = ?, approved_at = ?, decline_reason = null where id = ?").bind(role, personId, user.id, now(), t.id).run();
+    try { await notify(env, ctx, personId, 'access', 'Your access is approved', `You can now sign in as ${role}. Welcome to the studio.`, '#workspace'); } catch (e) {}
     await logActivity(env, user, `Approved ${t.displayName || t.email} as ${role}${t.requestedTitle ? ' (' + t.requestedTitle + ')' : ''}`);
     return json({ ok: true, role, personId });
   }
@@ -208,6 +250,9 @@ async function api(request, env, url, ctx) {
   }
   if (m && method === 'DELETE') { requireRole(user, ['ceo']); if (m[1] === user.id) throw fail('You cannot delete your own account.'); await env.DB.batch([env.DB.prepare('delete from sessions where user_id = ?').bind(m[1]), env.DB.prepare('delete from users where id = ?').bind(m[1])]); return json({ ok: true }); }
 
+  if (path === '/notifications' && method === 'GET') { if (!user.personId) return json({ items: [], unread: 0 }); const rows = (await env.DB.prepare('select id, type, title, body, link, created_at, read_at from notifications where person_id = ? order by created_at desc limit 60').bind(user.personId).all()).results || []; return json({ items: rows.map(r => ({ id: r.id, type: r.type, title: r.title, body: r.body, link: r.link, createdAt: r.created_at, readAt: r.read_at })), unread: rows.filter(r => !r.read_at).length }); }
+  if (path === '/notifications/read' && method === 'POST') { const b = await readBody(request); if (b.all) await env.DB.prepare('update notifications set read_at = ? where person_id = ? and read_at is null').bind(now(), user.personId).run(); else if (Array.isArray(b.ids) && b.ids.length) await env.DB.batch(b.ids.slice(0, 100).map(id => env.DB.prepare('update notifications set read_at = ? where id = ? and person_id = ?').bind(now(), id, user.personId))); return json({ ok: true }); }
+  if (path === '/auth/prefs' && method === 'POST') { const b = await readBody(request); if (!['instant', 'daily', 'off'].includes(b.notifyEmail)) throw fail('Choose instant, daily or off.'); await env.DB.prepare('update users set notify_email = ? where id = ?').bind(b.notifyEmail, user.id).run(); return json({ ok: true }); }
   if (!user.role) throw fail(user.status === 'declined' ? 'Your access request was declined.' : 'Your account is waiting for approval by the studio director.', 403);
   const onProject = await projectChecker(env, user);
 
@@ -241,7 +286,7 @@ async function api(request, env, url, ctx) {
     if (method === 'PUT') {
       let doc = Object.assign({}, await readBody(request), { id }); if (!canWrite(c, doc, user, onProject, existing)) throw fail('Your role cannot change this record.', 403);
       if (c === 'projects' && EXTERNAL(user.role)) { const merged = Object.assign({}, existing); for (const k of DESIGNER_PROJECT_FIELDS) if (k in doc) merged[k] = doc[k]; doc = merged; }
-      await env.DB.prepare(UPSERT).bind(...rowFor(c, doc)).run(); return json(doc);
+      await env.DB.prepare(UPSERT).bind(...rowFor(c, doc)).run(); try { await emitEvents(env, ctx, c, doc, existing, user); } catch (e) { console.log('notify failed', e.message); } return json(doc);
     }
     if (method === 'DELETE') { if (!existing) return json({ ok: true }); if (!canDelete(c, existing, user, onProject)) throw fail('Your role cannot delete this record.', 403); await env.DB.prepare('delete from docs where collection = ? and id = ?').bind(c, id).run(); return json({ ok: true }); }
   }

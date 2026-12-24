@@ -154,7 +154,7 @@
     }
     // 2. Cloudflare Worker API on this host (or API_URL)?
     if (!store.state.ready && ['auto', 'cloudflare'].includes(CFG.BACKEND || 'auto') && !(CFG.BACKEND === 'auto' && CFG.SUPABASE_URL) && (location.protocol !== 'file:' || CFG.API_URL)) {
-      try { const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 3000); const r = await fetch((CFG.API_URL || '') + '/api/health', { signal: ctl.signal, credentials: 'include' }); clearTimeout(tm); if (r.ok && (await r.json()).ok) { MSO.auth = cloudflareAuth(); await bootCloudflare(); return; } } catch (e) { if (CFG.BACKEND === 'cloudflare') { renderAuth('The studio API is not reachable right now.'); return; } }
+      try { const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 3000); const r = await fetch((CFG.API_URL || '') + '/api/health', { signal: ctl.signal, credentials: 'include' }); clearTimeout(tm); if (r.ok) { const hj = await r.json(); if (hj.ok) { MSO._emailReady = !!hj.email; MSO.auth = cloudflareAuth(); await bootCloudflare(); return; } } } catch (e) { if (CFG.BACKEND === 'cloudflare') { renderAuth('The studio API is not reachable right now.'); return; } }
     }
     // 2b. Supabase site?
     if (!store.state.ready && CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY) {
@@ -205,7 +205,7 @@
     if (!store.state.settings) { const d = JSON.parse(JSON.stringify(window.DEMO_DATA.settings)); Object.assign(d, { bankAccounts: [], holidays: [], allowedSenders: [] }); d.studio = Object.assign(d.studio, { name: 'Your studio', nameAr: '', legalName: '', address: '', taxId: '', email: u.email, phone: '' }); store.state.settings = d; if (u.role === 'ceo') { try { await store.adapter.saveSettings(d); } catch (e) {} } }
     // Studios created before the clean defaults inherited sample bank accounts and holidays; drop them once if no bank data was ever recorded.
     { const st = store.state.settings; const demoIds = ['acc-rjh', 'acc-enbd', 'acc-cib']; if (st && (st.bankAccounts || []).some(a => demoIds.includes(a.id)) && !store.list('transactions').length && u.role === 'ceo') { st.bankAccounts = st.bankAccounts.filter(a => !demoIds.includes(a.id)); st.allowedSenders = (st.allowedSenders || []).filter(x => !/alrajhi|emiratesnbd|cibeg|^CIB$/i.test(x)); st.holidays = (st.holidays || []).filter(hd => !['2027-02-22', '2027-03-20'].includes(hd.date)); try { await store.adapter.saveSettings(st); } catch (e) {} } }
-    setSession({ personId: u.personId, role: u.role, email: u.email, name: u.displayName || u.email, userId: u.id, source: 'cloudflare' });
+    setSession({ personId: u.personId, role: u.role, email: u.email, name: u.displayName || u.email, userId: u.id, source: 'cloudflare', notifyEmail: u.notifyEmail || 'instant' });
     await MSO.gmail.init();
     renderShell();
   }
@@ -301,7 +301,7 @@
     const themeBtn = h('button', { class: 'themetoggle', title: 'Switch between light and dark', 'aria-label': 'Theme', html: icon(MSO.isDark() ? 'sun' : 'moon') + '<span>' + (MSO.isDark() ? esc(t('light')) : esc(t('dark'))) + '</span>', onclick: () => { MSO.setTheme(MSO.isDark() ? 'light' : 'dark'); themeBtn.innerHTML = icon(MSO.isDark() ? 'sun' : 'moon') + '<span>' + (MSO.isDark() ? esc(t('light')) : esc(t('dark'))) + '</span>'; render(); } });
     const langBtn = h('button', { class: 'btn ghost sm', text: t('lang'), onclick: () => { MSO.setLang(MSO.isRTL() ? 'en' : 'ar'); renderShell(); } });
     const menuBtn = h('button', { class: 'iconbtn mobilemenu', html: icon('menu'), onclick: () => { app.classList.add('rail-open'); const sc = h('div', { class: 'scrim rail', onclick: () => { app.classList.remove('rail-open'); sc.remove(); } }); app.append(sc); } });
-    const top = h('header', { class: 'topbar' }, menuBtn, crumbs, search, timerSlot, quick, langBtn, themeBtn);
+    const bell = MSO.notifBell(); setTimeout(() => MSO.notif.start(), 300); const top = h('header', { class: 'topbar' }, menuBtn, crumbs, search, timerSlot, quick, bell, langBtn, themeBtn);
     const main = h('main', { class: 'main' }); main.id = 'main';
     app.append(rail, top, main); root.append(app);
     MSO.shell = { app, nav, crumbs, main, timerSlot };
@@ -408,6 +408,22 @@
   MSO.renderTimer = () => { const slot = MSO.shell?.timerSlot; if (!slot) return; clearInterval(tick); slot.innerHTML = ''; if (!timer) return; const p = E.project(timer.projectId); const el = h('button', { class: 'btn sm pink', title: 'Stop timer and log time', onclick: MSO.stopTimer }); const upd = () => { const s = Math.floor((Date.now() - timer.start) / 1000); el.innerHTML = icon('pause', 'sm') + ` <span class="num">${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}</span> <span class="truncate" style="max-width:140px">${esc(p?.code || '')}</span>`; }; upd(); tick = setInterval(upd, 1000); slot.append(el); };
 
   /* ---------- Export helper (CSV to clipboard; downloads are not allowed in hosted previews) ---------- */
+  // Notifications: per-person feed. On Cloudflare the Worker generates them from what changes; in demo mode a sample set is shown.
+  MSO.notif = {
+    items: [], unread: 0, _timer: null,
+    async load() { if (MSO.auth?.kind === 'cloudflare') { try { const r = await MSO.api('GET', '/notifications'); this.items = r.items || []; this.unread = r.unread || 0; } catch (e) {} } else { const me = MSO.session()?.personId; this.items = ((window.DEMO_DATA && window.DEMO_DATA.notifications) || []).filter(n => n.personId === me && !this._demoRead?.[n.id]).map(n => Object.assign({}, n, { readAt: this._demoReadAt?.[n.id] || null })); this.unread = this.items.filter(n => !n.readAt).length; } document.querySelectorAll('.bell .cnt').forEach(el => { el.textContent = this.unread > 9 ? '9+' : String(this.unread); el.style.display = this.unread ? '' : 'none'; }); },
+    async markRead(ids, all) { if (MSO.auth?.kind === 'cloudflare') { try { await MSO.api('POST', '/notifications/read', all ? { all: true } : { ids }); } catch (e) {} } else { this._demoReadAt = this._demoReadAt || {}; (all ? this.items.map(n => n.id) : ids).forEach(id => this._demoReadAt[id] = new Date().toISOString()); } await this.load(); },
+    start() { clearInterval(this._timer); this.load(); this._timer = setInterval(() => this.load(), 60000); }
+  };
+  MSO.notifBell = function () {
+    const btn = h('button', { class: 'iconbtn bell', title: 'Notifications', 'aria-label': 'Notifications', html: icon('bell') + '<span class="cnt" style="display:none"></span>' });
+    btn.onclick = () => {
+      const m = MSO.modal({ title: 'Notifications', narrow: true, body: async (b) => { await MSO.notif.load(); b.innerHTML = ''; const items = MSO.notif.items; if (!items.length) { b.append(U.empty('Nothing yet. You will be told here when a task is assigned to you, a design is reviewed, or leave is decided.')); return; }
+        b.append(h('div', { class: 'row between' }, h('span', { class: 'muted small', text: MSO.notif.unread + ' unread' }), h('button', { class: 'btn xs ghost', text: 'Mark all read', onclick: async () => { await MSO.notif.markRead([], true); m.close(); btn.click(); } })));
+        const list = h('div', { class: 'stack gap-sm mt-sm' }); items.forEach(n => list.append(h('div', { class: 'notif' + (n.readAt ? '' : ' unread'), onclick: async () => { await MSO.notif.markRead([n.id]); m.close(); const l = n.link || ''; if (l.startsWith('#pipeline/')) MSO.openProject(l.split('/')[1]); else if (l) MSO.go(l.slice(1).replace('/', '-')); } }, h('span', { class: 'dot', style: { background: ({ task: 'var(--accent)', leave: 'var(--good)', review: 'var(--pink)', project: 'var(--warn)', access: 'var(--good)' })[n.type] || 'var(--ink-faint)' } }), h('div', {}, h('div', { class: 'semi', text: n.title }), n.body ? h('div', { class: 'small muted', text: n.body }) : null, h('div', { class: 'tiny faint', text: fmt.dateTime(n.createdAt) }))))); b.append(list); } });
+    };
+    return btn;
+  };
   // Tasks: the unit of work under a project. Discipline = craft, type = New or Amend (with round and who asked).
   MSO.newTask = async function (projectId, existing) {
     const p = E.project(projectId); if (!p) return; const tx = E.taxonomy(); const team = p.designerIds.map(id => E.person(id)).filter(Boolean);

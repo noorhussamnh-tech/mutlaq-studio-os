@@ -385,3 +385,6 @@ select.input option{font-family:var(--font);font-weight:500;color:initial}
 .filterbar select.input{max-width:220px}
 
 .drawer{width:min(760px,100%)}
+
+.bell{position:relative}.bell .cnt{position:absolute;top:2px;inset-inline-end:2px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--pink);color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center;line-height:1}
+.notif{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:10px 12px;border-radius:12px;cursor:pointer;border:1px solid transparent}.notif:hover{background:var(--sunk)}.notif.unread{background:var(--accent-soft);border-color:color-mix(in oklab,var(--accent) 20%,transparent)}.notif .dot{width:9px;height:9px;border-radius:50%;margin-top:6px}

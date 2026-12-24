@@ -53,6 +53,8 @@ The deploy prints the URL (`https://mutlaq-studio-os.<account>.workers.dev`). Ad
 3. Colleagues create their own accounts; they see a *waiting for access* screen until the director assigns a role and links them to a team member under Settings → Team & roles → Login accounts.
 4. Passwords are hashed with PBKDF2-SHA256; sessions are HttpOnly cookies valid 30 days; users change their password under Settings → Preferences.
 
+**Email notifications** (optional): create a Resend account on the studio's domain, add the Cloudflare secret `RESEND_API_KEY` and set `EMAIL_FROM` in `wrangler.toml`. Each person chooses instant, daily digest or none under Settings → Preferences. Without the key the in-app bell still works.
+
 **Hosting the front end elsewhere** (e.g. keep Vercel): set `API_URL` in `config.js` to the Worker URL and add the site origin to `ALLOWED_ORIGINS` in `wrangler.toml`.
 
 ## Deploy with Supabase instead
