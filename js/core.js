@@ -457,14 +457,14 @@
   let chartSeq = 0;
   C.lines = function (opts) {
     const { labels, series, height = 220, fmtV = v => fmt.money(v, null, { compact: true }), area = true } = opts;
-    const W = 720, H = height, padL = 8, padR = 92, padT = 18, padB = 28; const n = labels.length; const id = 'ch' + (++chartSeq);
+    const W = 720, H = height, padL = 56, padR = 96, padT = 18, padB = 28; const n = labels.length; const id = 'ch' + (++chartSeq);
     const all = series.flatMap(sr => sr.values); const maxV = niceMax(Math.max(...all, 0) * 1.08); const minV = Math.min(0, ...all);
     const x = i => padL + (W - padL - padR) * (n > 1 ? i / (n - 1) : 0.5); const y = v => padT + (H - padT - padB) * (1 - (v - minV) / (maxV - minV || 1));
     let s = `<svg viewBox="0 0 ${W} ${H}" class="chart smooth" role="img" aria-label="${esc(opts.label || 'chart')}"><defs>`;
     series.forEach((sr, k) => { const col = sr.color || SER[k % 3]; s += `<linearGradient id="${id}g${k}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient>`; });
     s += '</defs>';
     // quiet y labels (no lines) and a baseline
-    [0, 0.5, 1].forEach(t => { const v = minV + (maxV - minV) * t; s += `<text x="${W - padR + 10}" y="${y(v) + 4}" class="ax quiet">${esc(fmtV(v))}</text>`; });
+    [0, 0.5, 1].forEach(t => { const v = minV + (maxV - minV) * t; s += `<text x="${padL - 8}" y="${y(v) + 4}" text-anchor="end" class="ax quiet">${esc(fmtV(v))}</text>`; });
     s += `<line x1="${padL}" x2="${W - padR}" y1="${y(0)}" y2="${y(0)}" class="baseline"/>`;
     series.forEach((sr, k) => { const col = sr.color || SER[k % 3]; const pts = sr.values.map((v, i) => [x(i), y(v)]); const path = C.smoothPath(pts);
       if (area && k === 0) s += `<path d="${path} L${x(n - 1)},${y(Math.max(0, minV))} L${x(0)},${y(Math.max(0, minV))}Z" fill="url(#${id}g${k})"/>`;

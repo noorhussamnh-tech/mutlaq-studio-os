@@ -309,3 +309,4 @@ html[lang="ar"] h3,html[lang="ar"] .tile .k{font-family:var(--font-head-ar)} .ti
 .tile .spark{color:var(--accent);opacity:.9;width:80px;height:26px}.tile.hero .spark{color:#7FE0E6}
 .hbars .hb{border-radius:999px}.hbars .ht{border-radius:999px;background:color-mix(in oklab,var(--sunk) 80%,transparent)}
 .prog{border-radius:999px}.segbar{border-radius:999px;height:12px}
+.grid .card.wide{grid-column:1 / -1}
