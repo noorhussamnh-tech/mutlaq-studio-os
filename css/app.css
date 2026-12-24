@@ -359,3 +359,6 @@ body::before,body::after{opacity:.9;filter:blur(60px)}
 :root[data-theme="dark"] body::before{opacity:.75;background:radial-gradient(circle,rgba(43,179,191,.55),transparent 62%)}
 :root[data-theme="dark"] body::after{opacity:.6;background:radial-gradient(circle,rgba(127,224,230,.45),transparent 62%)}
 .card{background:color-mix(in oklab,var(--surface) 88%,transparent)}
+
+.plan{list-style:none;margin:0;padding:0;display:grid;gap:6px}.plan-item{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:start;padding:12px 0;border-top:1px solid var(--rule)}.plan-item:first-child{border-top:0}
+.plan-item .n{width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:800;font-size:12px;margin-top:2px}.plan-title{font-family:var(--font-head);font-size:15px;letter-spacing:-.01em}.mt-xs{margin-top:4px}
