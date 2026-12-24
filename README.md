@@ -84,7 +84,7 @@ Payment reminders open in your mail app; bank alerts arrive by CSV import or pas
 **Rules that never change:** every imported movement starts *unverified*; only a person verifies it and links it to an invoice or expense; an invoice is never marked paid from an unverified message; the audit trail records who verified what and when.
 
 ## Design system
-Manrope + Inter (IBM Plex Sans Arabic for RTL). Palette: Electric Magenta `#E6009D`, Acid Lime `#C5F542`, Electric Blue `#345CFF`, Deep Midnight `#10182F`, Soft Powder Blue `#E8EFFF`, Off-white `#F8F9FC`, Charcoal `#18181B`. Chart series use a validated colour-blind-safe trio; status colours are separate from series colours. Light and dark themes; English and Arabic with RTL.
+Headings in Fraunces (Latin) and Aref Ruqaa (Arabic), echoing the calligraphic logo; body and numbers in Inter / Manrope and IBM Plex Sans Arabic. Alternative heading presets (Studio, Editorial) live under Settings → Appearance. Palette: Electric Magenta `#E6009D`, Acid Lime `#C5F542`, Electric Blue `#345CFF`, Deep Midnight `#10182F`, Soft Powder Blue `#E8EFFF`, Off-white `#F8F9FC`, Charcoal `#18181B`. Chart series use a validated colour-blind-safe trio; status colours are separate from series colours. Light and dark themes; English and Arabic with RTL.
 
 ## Project layout
 ```

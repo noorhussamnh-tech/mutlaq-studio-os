@@ -14,8 +14,9 @@
 
   /* ---------- theme ---------- */
   let theme = 'light'; try { theme = localStorage.getItem('mso.theme') || 'light'; } catch (e) {}
-  let typeface = 'studio'; try { typeface = localStorage.getItem('mso.type') || 'studio'; } catch (e) {}
-  MSO.typeface = () => typeface; MSO.setTypeface = (v) => { typeface = v; try { localStorage.setItem('mso.type', v); } catch (e) {} if (v === 'studio') document.documentElement.removeAttribute('data-type'); else document.documentElement.setAttribute('data-type', v); };
+  let typeface = 'heritage'; try { typeface = localStorage.getItem('mso.type') || 'heritage'; } catch (e) {}
+  MSO.typeface = () => typeface; MSO.setTypeface = (v) => { typeface = v; try { localStorage.setItem('mso.type', v); } catch (e) {} document.documentElement.setAttribute('data-type', v); };
+  document.documentElement.setAttribute('data-type', typeface);
   MSO.setTheme = (v) => { theme = v; try { localStorage.setItem('mso.theme', v); } catch (e) {} if (v === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', v); const lg = document.getElementById('brand-logo'); if (lg) lg.src = MSO.logoSrc(); };
   MSO.logoSrc = () => MSO.isDark() ? 'assets/mutlaq-logo-white.png' : 'assets/mutlaq-logo-dark.png';
   MSO.theme = () => theme;
