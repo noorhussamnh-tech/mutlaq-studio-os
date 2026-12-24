@@ -321,3 +321,20 @@ html[lang="ar"] h3,html[lang="ar"] .tile .k{font-family:var(--font-head-ar)} .ti
 .chartwrap .dot{position:absolute;width:8px;height:8px;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
 .chartwrap .xh{position:absolute;inset:0;pointer-events:none;transition:opacity .12s}.chartwrap .xline{position:absolute;width:0;border-left:1px dashed var(--ink-faint);transform:translateX(-.5px)}
 .chartwrap .xm{position:absolute;width:11px;height:11px;border-radius:50%;background:var(--surface);border:2.5px solid;transform:translate(-50%,-50%);box-sizing:border-box}
+
+/* ===== living background: slow teal gradient with two drifting glows (respects reduced motion) ===== */
+body{background:linear-gradient(160deg,var(--bg) 0%,color-mix(in oklab,var(--bg) 92%,var(--accent)) 55%,color-mix(in oklab,var(--bg) 88%,var(--teal,#0E7C87)) 100%);background-attachment:fixed}
+body::before,body::after{content:"";position:fixed;z-index:0;pointer-events:none;border-radius:50%;filter:blur(70px);will-change:transform;opacity:.55}
+body::before{width:62vmax;height:62vmax;top:-28vmax;inset-inline-end:-22vmax;background:radial-gradient(circle,color-mix(in oklab,var(--accent) 38%,transparent),transparent 62%);animation:drift-a 34s ease-in-out infinite alternate}
+body::after{width:52vmax;height:52vmax;bottom:-26vmax;inset-inline-start:-18vmax;background:radial-gradient(circle,color-mix(in oklab,#7FE0E6 30%,transparent),transparent 62%);animation:drift-b 41s ease-in-out infinite alternate}
+:root[data-theme="dark"] body::before{opacity:.5}:root[data-theme="dark"] body::after{opacity:.35}
+@keyframes drift-a{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-14vw,10vh,0) scale(1.15)}}
+@keyframes drift-b{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(12vw,-12vh,0) scale(1.1)}}
+@media (prefers-reduced-motion:reduce){body::before,body::after{animation:none}}
+#root{position:relative;z-index:1}
+.rail{background:color-mix(in oklab,var(--surface) 45%,transparent);backdrop-filter:blur(14px)}
+.topbar{background:color-mix(in oklab,var(--bg) 55%,transparent);backdrop-filter:blur(14px)}
+.card{background:color-mix(in oklab,var(--surface) 92%,transparent);backdrop-filter:blur(6px)}
+.auth .panel{background:transparent}
+/* slightly smaller text inside the filter controls */
+.filterbar select,.filterbar input{font-size:14px;height:38px}.filterbar .tiny{font-size:13.5px}.filterbar .chip{font-size:13px;height:34px}
