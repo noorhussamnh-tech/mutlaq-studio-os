@@ -3,7 +3,6 @@ migrations/
 node_modules/
 supabase/
 docs/
-.github/
 .git/
 .wrangler/
 wrangler.toml
