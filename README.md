@@ -67,7 +67,6 @@ Same front end, different backend. Use this if you prefer Postgres and row-level
 
 ## Static hosting (demo mode)
 * **Vercel**: [import the repository](https://vercel.com/new/import?s=https://github.com/noorhussamnh-tech/mutlaq-studio-os); no build step. Live at https://mutlaq-studio-os.vercel.app.
-* **GitHub Pages**: enable Pages with source *GitHub Actions*; `.github/workflows/pages.yml` deploys on push.
 Without a backend these run the demo workspace with the role picker.
 
 ## Gmail on Cloudflare
