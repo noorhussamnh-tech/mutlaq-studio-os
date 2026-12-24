@@ -363,4 +363,12 @@ body::before,body::after{opacity:.9;filter:blur(60px)}
 .plan{list-style:none;margin:0;padding:0;display:grid;gap:6px}.plan-item{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:start;padding:12px 0;border-top:1px solid var(--rule)}.plan-item:first-child{border-top:0}
 .plan-item .n{width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:800;font-size:12px;margin-top:2px}.plan-title{font-family:var(--font-head);font-size:15px;letter-spacing:-.01em}.mt-xs{margin-top:4px}
 
-.brand .sub.wordmark,.poweredby.wordmark{font-family:var(--font-head);font-weight:700;font-size:13px;color:var(--accent);letter-spacing:-.01em;line-height:1.1}.poweredby.wordmark{color:#7FE0E6;font-size:13.5px}
+.brand .sub.wordmark,.poweredby.wordmark{font-family:var(--font-head);font-weight:700;font-size:13.5px;color:var(--ink);letter-spacing:-.01em;line-height:1.15}.poweredby.wordmark{color:#fff;font-size:14px;display:block}.brand .sub.tagline{font-size:10px;font-weight:400;color:var(--ink-soft);margin-top:1px}.brand{min-height:52px}.poweredby{font-weight:400;font-size:11px;display:block;margin-top:2px}
+/* contrast against the moving gradient: solid menu and top bar, opaque cards */
+.rail{background:color-mix(in oklab,var(--surface) 94%,transparent);border-inline-end:1px solid color-mix(in oklab,var(--rule) 80%,transparent);backdrop-filter:blur(18px)}
+.topbar{background:color-mix(in oklab,var(--surface) 80%,transparent)}
+.card{background:color-mix(in oklab,var(--surface) 97%,transparent)}
+:root[data-theme="dark"] .rail{background:#031A1E}
+:root[data-theme="dark"] .card{background:#07262C;box-shadow:0 20px 50px -30px rgba(0,0,0,.7)}
+:root[data-theme="dark"] .nav a{color:#C9DCDE}:root[data-theme="dark"] .nav a.active{background:rgba(79,209,217,.16);color:#7FE0E6}
+.pagehead h1,.pagehead .lede{text-shadow:0 1px 2px rgba(0,28,32,.25)}:root:not([data-theme="dark"]) .pagehead h1,:root:not([data-theme="dark"]) .pagehead .lede{text-shadow:none}

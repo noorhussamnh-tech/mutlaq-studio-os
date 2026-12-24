@@ -236,7 +236,7 @@
     if (!declined && MSO.auth?.kind === 'cloudflare') { clearTimeout(renderPending._t); renderPending._t = setTimeout(async () => { try { const me = await MSO.api('GET', '/auth/me'); if (me?.user?.role) { MSO.toast('Access granted. Welcome!', 'good'); MSO.auth.boot(); } else renderPending(me?.user || u); } catch (e) { renderPending(u); } }, 20000); }
   }
   function authArt() {
-    return h('div', { class: 'art' }, h('div', {}, h('div', { class: 'row', style: { gap: '12px' } }, h('img', { src: 'assets/mutlaq-logo-white.png', alt: 'Mutlaq', style: { height: '44px', width: 'auto' } }), h('div', {}, h('div', { style: { fontWeight: '800', fontSize: '17px', letterSpacing: '-.03em' }, text: 'Mutlaq Studio' }), h('div', { class: 'poweredby wordmark', text: 'Absolute Wizard' })))),
+    return h('div', { class: 'art' }, h('div', {}, h('div', { class: 'row', style: { gap: '12px' } }, h('img', { src: 'assets/mutlaq-logo-white.png', alt: 'Mutlaq', style: { height: '44px', width: 'auto' } }), h('div', {}, h('div', { style: { fontWeight: '800', fontSize: '17px', letterSpacing: '-.03em' }, text: 'Mutlaq Studio' }), h('div', { class: 'poweredby wordmark', text: 'Absolute Wizard' }), h('div', { class: 'poweredby', text: 'Creative Operations & BI' })))),
       h('div', {}, h('h1', { text: 'Design. Impress. Measure impact.' }), h('p', { text: 'One source of truth for creative production, client servicing, resourcing, invoicing and cash flow. Built for a studio, not a corporation.' }), h('div', { class: 'mantra' }, h('span', { text: 'DESIGN' }), h('span', { text: 'IMPRESS' }), h('span', { text: 'MEASURE IMPACT' }))),
       h('div', { class: 'tiny', style: { color: 'rgba(255,255,255,.5)' }, text: 'Creative Operations & Business Intelligence Platform' }));
   }
@@ -290,7 +290,7 @@
     const role = MSO.role(); const me = MSO.me();
     const app = h('div', { class: 'app' + (collapsed ? ' collapsed' : '') }); app.id = 'app';
     const nav = h('nav', { class: 'nav' });
-    const brand = h('div', { class: 'brand' }, h('img', { class: 'mark logo', id: 'brand-logo', src: MSO.logoSrc(), alt: 'Mutlaq' }), h('div', { class: 'grow' }, h('div', { class: 'name', text: MSO.isRTL() ? 'مطلق ستوديو' : 'Mutlaq Studio' }), h('div', { class: 'sub wordmark', text: MSO.isRTL() ? 'أبسولوت ويزارد' : 'Absolute Wizard' })));
+    const brand = h('div', { class: 'brand' }, h('img', { class: 'mark logo', id: 'brand-logo', src: MSO.logoSrc(), alt: 'Mutlaq' }), h('div', { class: 'grow' }, h('div', { class: 'name', text: MSO.isRTL() ? 'مطلق ستوديو' : 'Mutlaq Studio' }), h('div', { class: 'sub wordmark', text: MSO.isRTL() ? 'أبسولوت ويزارد' : 'Absolute Wizard' }), h('div', { class: 'sub tagline', text: t('tagline') })));
     const rail = h('aside', { class: 'rail' }, brand, nav, h('div', { class: 'rail-foot' },
       h('button', { class: 'nav-collapse iconbtn', title: 'Collapse', html: icon('menu'), onclick: () => { collapsed = !collapsed; app.classList.toggle('collapsed', collapsed); try { localStorage.setItem('mso.rail', collapsed ? '1' : '0'); } catch (e) {} } }),
       h('div', { class: 'user', onclick: () => userMenu() }, U.avatar(me), h('div', { class: 'txt grow truncate' }, h('div', { class: 'semi small truncate', text: me?.name || store.state.session.name }), h('div', { class: 'tiny muted truncate', text: t('role_' + role) })))));
