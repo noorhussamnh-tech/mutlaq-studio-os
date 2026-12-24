@@ -49,7 +49,7 @@
   const fmt = MSO.fmt = {
     money(v, cur, opts = {}) {
       if (v == null || isNaN(v)) return '—';
-      const c = cur || (MSO.store && MSO.store.state.settings?.studio?.currency) || 'SAR';
+      const c = cur || (MSO.store && MSO.store.state.settings?.studio?.currency) || 'USD';
       const abs = Math.abs(v);
       if (opts.compact !== false && abs >= 1e6) return (v < 0 ? '−' : '') + c + ' ' + (abs / 1e6).toFixed(abs >= 1e7 ? 1 : 2) + 'M';
       if (opts.compact && abs >= 1e4) return (v < 0 ? '−' : '') + c + ' ' + Math.round(abs / 1e3) + 'k';
@@ -107,6 +107,7 @@
       store.adapter = adapter; store.state.mode = adapter.mode;
       const data = await adapter.loadAll();
       for (const c of COLLECTIONS) store.state[c] = data[c] || [];
+      if (data.fx) store.state.fx = data.fx;
       store.state.settings = data.settings || (window.DEMO_DATA && JSON.parse(JSON.stringify(window.DEMO_DATA.settings)));
       store.state.ready = true; store.emit({ type: 'init' });
     },
@@ -199,8 +200,21 @@
   /* ---------- Engine ---------- */
   const E = MSO.engine = {};
   const S = () => store.state;
-  E.fx = (amount, cur) => { const fx = S().settings?.fx || { SAR: 1 }; return (amount || 0) * (fx[cur || 'SAR'] || 1); };
-  E.base = () => S().settings?.studio?.currency || 'SAR';
+  E.base = () => S().settings?.studio?.currency || 'USD';
+  // Daily rates: store.state.fx = { latest: {date, rates}, history: [{date, rates}] } where rates are units of currency per 1 USD.
+  E.rateOn = function (cur, date) {
+    if (!cur || cur === 'USD') return 1; const fx = S().fx; if (!fx || !fx.latest) return null;
+    if (date && fx.history && fx.history.length) { let best = null; for (const h of fx.history) { if (h.date <= date && (!best || h.date > best.date)) best = h; } if (best && best.rates[cur]) return best.rates[cur]; }
+    return fx.latest.rates[cur] || null;
+  };
+  E.fx = function (amount, cur, date) {
+    amount = amount || 0; cur = cur || E.base(); const base = E.base(); if (cur === base) return amount;
+    const rc = E.rateOn(cur, date), rb = E.rateOn(base, date);
+    if (rc && rb) return amount / rc * rb;                       // via USD at that day's rate
+    const legacy = S().settings?.fx || {}; if (legacy[cur]) return amount * legacy[cur]; // manual table: 1 cur = X base
+    return amount;
+  };
+  E.fxStamp = () => { const fx = S().fx; if (!fx || !fx.latest) return null; const r = fx.latest.rates; const base = E.base(); const show = [...new Set([...store.list('invoices').map(i => i.currency), ...store.list('expenses').map(e => e.currency), 'EGP', 'AED'])].filter(c => c && c !== base && r[c]).slice(0, 4); return { date: fx.latest.date, pairs: show.map(c => ({ cur: c, rate: base === 'USD' ? r[c] : r[c] / r[base] })), source: fx.latest.source || 'open.er-api.com' }; };
   E.person = id => store.get('people', id);
   E.brand = id => store.get('brands', id);
   E.project = id => store.get('projects', id);
@@ -208,8 +222,8 @@
   E.stageIndex = p => (S().settings?.stages || []).indexOf(p.stage);
   E.hoursFor = (projectId, personId) => store.list('timeEntries').filter(t => t.projectId === projectId && (!personId || t.personId === personId)).reduce((a, t) => a + t.hours, 0);
   E.laborCost = (projectId) => store.list('timeEntries').filter(t => t.projectId === projectId).reduce((a, t) => a + t.hours * ((E.person(t.personId) || {}).costRate || 190), 0);
-  E.directCost = (projectId) => store.list('expenses').filter(e => e.projectId === projectId && e.status !== 'rejected').reduce((a, e) => a + E.fx(e.amount, e.currency), 0);
-  E.projectRevenueBase = p => { const b = E.brand(p.brandId); return E.fx(p.contractedRevenue || 0, b?.currency || 'SAR'); };
+  E.directCost = (projectId) => store.list('expenses').filter(e => e.projectId === projectId && e.status !== 'rejected').reduce((a, e) => a + E.fx(e.amount, e.currency, e.date), 0);
+  E.projectRevenueBase = p => { const b = E.brand(p.brandId); return E.fx(p.contractedRevenue || 0, b?.currency || E.base(), p.startDate); };
   E.computeProject = function (p) {
     const actual = E.hoursFor(p.id);
     const cost = E.laborCost(p.id) + E.directCost(p.id);
@@ -273,9 +287,9 @@
   E.teamCapacity = (weekStart) => store.list('people').filter(p => p.role !== 'accountant').map(p => Object.assign({ person: p }, E.weekCapacity(p, weekStart)));
 
   // Finance
-  E.invoiceBase = inv => E.fx(inv.total, inv.currency);
-  E.invoiceSubBase = inv => E.fx(inv.subtotal, inv.currency);
-  E.collectedBase = inv => E.fx(inv.collected || 0, inv.currency);
+  E.invoiceBase = inv => E.fx(inv.total, inv.currency, inv.issueDate);
+  E.invoiceSubBase = inv => E.fx(inv.subtotal, inv.currency, inv.issueDate);
+  E.collectedBase = inv => (inv.payments && inv.payments.length) ? inv.payments.reduce((a, p) => a + E.fx(p.amount, inv.currency, p.date), 0) : E.fx(inv.collected || 0, inv.currency, inv.issueDate);
   E.outstandingBase = inv => ['Draft', 'Cancelled'].includes(inv.status) ? 0 : Math.max(0, E.invoiceBase(inv) - E.collectedBase(inv));
   E.effectiveStatus = inv => { if (['Draft', 'Cancelled', 'Paid'].includes(inv.status)) return inv.status; const out = inv.total - (inv.collected || 0); if (out <= 0) return 'Paid'; if (inv.dueDate < MSO.today()) return 'Overdue'; return (inv.collected || 0) > 0 ? 'Partially Paid' : 'Issued'; };
   E.monthKey = d => (d || '').slice(0, 7);
@@ -284,8 +298,8 @@
     const months = E.months(n); const inv = store.list('invoices'), exp = store.list('expenses');
     return months.map(m => {
       const revenue = inv.filter(i => !['Draft', 'Cancelled'].includes(i.status) && E.monthKey(i.issueDate) === m).reduce((a, i) => a + E.invoiceSubBase(i), 0);
-      const collected = inv.flatMap(i => (i.payments || []).map(p => ({ p, i }))).filter(x => E.monthKey(x.p.date) === m).reduce((a, x) => a + E.fx(x.p.amount, x.i.currency), 0);
-      const expenses = exp.filter(e => e.status !== 'rejected' && E.monthKey(e.date) === m).reduce((a, e) => a + E.fx(e.amount, e.currency), 0);
+      const collected = inv.flatMap(i => (i.payments || []).map(p => ({ p, i }))).filter(x => E.monthKey(x.p.date) === m).reduce((a, x) => a + E.fx(x.p.amount, x.i.currency, x.p.date), 0);
+      const expenses = exp.filter(e => e.status !== 'rejected' && E.monthKey(e.date) === m).reduce((a, e) => a + E.fx(e.amount, e.currency, e.date), 0);
       return { month: m, revenue, collected, expenses, profit: revenue - expenses };
     });
   };
@@ -299,9 +313,9 @@
     const outstanding = inv.reduce((a, i) => a + E.outstandingBase(i), 0);
     const overdue = inv.filter(i => E.effectiveStatus(i) === 'Overdue').reduce((a, i) => a + E.outstandingBase(i), 0);
     const ytd = MSO.today().slice(0, 4);
-    const opexYTD = exp.filter(e => e.status !== 'rejected' && e.date.startsWith(ytd)).reduce((a, e) => a + E.fx(e.amount, e.currency), 0);
+    const opexYTD = exp.filter(e => e.status !== 'rejected' && e.date.startsWith(ytd)).reduce((a, e) => a + E.fx(e.amount, e.currency, e.date), 0);
     const revenueYTD = inv.filter(i => !['Draft', 'Cancelled'].includes(i.status) && i.issueDate.startsWith(ytd)).reduce((a, i) => a + E.invoiceSubBase(i), 0);
-    const directYTD = exp.filter(e => e.status !== 'rejected' && !e.overhead && e.date.startsWith(ytd)).reduce((a, e) => a + E.fx(e.amount, e.currency), 0);
+    const directYTD = exp.filter(e => e.status !== 'rejected' && !e.overhead && e.date.startsWith(ytd)).reduce((a, e) => a + E.fx(e.amount, e.currency, e.date), 0);
     const laborYTD = store.list('timeEntries').filter(t => t.date.startsWith(ytd) && t.billable).reduce((a, t) => a + t.hours * ((E.person(t.personId) || {}).costRate || 190), 0);
     const gross = revenueYTD - directYTD - laborYTD; const operating = revenueYTD - opexYTD; const margin = revenueYTD ? operating / revenueYTD * 100 : 0;
     const cash = E.cashPosition();
@@ -311,9 +325,27 @@
     const byBrand = E.revenueByBrand(12); const top = byBrand[0]; const concentration = top && byBrand.length ? top.revenue / byBrand.reduce((a, b) => a + b.revenue, 0) * 100 : 0;
     return { contracted, recognized, invoiced, collected, outstanding, overdue, opexYTD, revenueYTD, gross, operating, margin, cash, projectedCash: E.cashForecast(30).closing, active: open.length, atRisk: atRisk.length, atRiskList: atRisk, onTime, utilization: util, concentration, topClient: top ? E.brand(top.brandId)?.name : '—' };
   };
-  E.revenueByBrand = (months = 12) => { const from = E.months(months)[0]; const map = {}; for (const i of store.list('invoices')) { if (['Draft', 'Cancelled'].includes(i.status) || E.monthKey(i.issueDate) < from) continue; map[i.brandId] = map[i.brandId] || { brandId: i.brandId, revenue: 0, collected: 0, outstanding: 0 }; map[i.brandId].revenue += E.invoiceSubBase(i); map[i.brandId].collected += E.collectedBase(i); map[i.brandId].outstanding += E.outstandingBase(i); } const out = Object.values(map); for (const r of out) { const pids = store.list('projects').filter(p => p.brandId === r.brandId).map(p => p.id); r.cost = pids.reduce((a, id) => a + E.laborCost(id) + E.directCost(id), 0) + store.list('expenses').filter(e => e.brandId === r.brandId && !e.projectId).reduce((a, e) => a + E.fx(e.amount, e.currency), 0); r.profit = r.revenue - r.cost; r.margin = r.revenue ? r.profit / r.revenue * 100 : 0; } return out.sort((a, b) => b.revenue - a.revenue); };
+  E.revenueByBrand = (months = 12) => { const from = E.months(months)[0]; const map = {}; for (const i of store.list('invoices')) { if (['Draft', 'Cancelled'].includes(i.status) || E.monthKey(i.issueDate) < from) continue; map[i.brandId] = map[i.brandId] || { brandId: i.brandId, revenue: 0, collected: 0, outstanding: 0 }; map[i.brandId].revenue += E.invoiceSubBase(i); map[i.brandId].collected += E.collectedBase(i); map[i.brandId].outstanding += E.outstandingBase(i); } const out = Object.values(map); for (const r of out) { const pids = store.list('projects').filter(p => p.brandId === r.brandId).map(p => p.id); r.cost = pids.reduce((a, id) => a + E.laborCost(id) + E.directCost(id), 0) + store.list('expenses').filter(e => e.brandId === r.brandId && !e.projectId).reduce((a, e) => a + E.fx(e.amount, e.currency, e.date), 0); r.profit = r.revenue - r.cost; r.margin = r.revenue ? r.profit / r.revenue * 100 : 0; } return out.sort((a, b) => b.revenue - a.revenue); };
   E.revenueByRegion = (months = 12) => { const from = E.months(months)[0]; const map = {}; for (const i of store.list('invoices')) { if (['Draft', 'Cancelled'].includes(i.status) || E.monthKey(i.issueDate) < from) continue; const p = i.projectId && E.project(i.projectId); const regions = p ? [p.market] : (E.brand(i.brandId)?.markets || ['—']); for (const r of regions) { map[r] = map[r] || { region: r, revenue: 0, cost: 0 }; map[r].revenue += E.invoiceSubBase(i) / regions.length; } } for (const p of store.list('projects')) { const c = E.laborCost(p.id) + E.directCost(p.id); map[p.market] = map[p.market] || { region: p.market, revenue: 0, cost: 0 }; map[p.market].cost += c; } return Object.values(map).map(r => Object.assign(r, { profit: r.revenue - r.cost, margin: r.revenue ? (r.revenue - r.cost) / r.revenue * 100 : 0 })).sort((a, b) => b.revenue - a.revenue); };
   E.revenueByService = (months = 12) => { const from = E.months(months)[0]; const map = {}; for (const i of store.list('invoices')) { if (['Draft', 'Cancelled'].includes(i.status) || E.monthKey(i.issueDate) < from) continue; const p = i.projectId && E.project(i.projectId); const t = p ? p.type : 'Retainer'; map[t] = (map[t] || 0) + E.invoiceSubBase(i); } return Object.entries(map).map(([type, revenue]) => ({ type, revenue })).sort((a, b) => b.revenue - a.revenue); };
+  // Incoming revenue by billing currency (native and in base), last n months of issued invoices.
+  E.revenueByCurrency = (months = 12) => { const from = E.months(months)[0]; const map = {}; for (const i of store.list('invoices')) { if (['Draft', 'Cancelled'].includes(i.status) || E.monthKey(i.issueDate) < from) continue; const c = i.currency || E.base(); map[c] = map[c] || { currency: c, native: 0, base: 0, collectedBase: 0, count: 0 }; map[c].native += i.subtotal; map[c].base += E.invoiceSubBase(i); map[c].collectedBase += E.collectedBase(i); map[c].count++; } const out = Object.values(map).sort((a, b) => b.base - a.base); const tot = out.reduce((a, r) => a + r.base, 0); out.forEach(r => r.share = tot ? r.base / tot * 100 : 0); return out; };
+  // Cost groups: Salaries · Third-party suppliers · Tax · G&A (overridable in settings.costGroups: {category: group}).
+  E.COST_GROUPS = ['Salaries', 'Third-party suppliers', 'Tax', 'G&A'];
+  E.costGroupOf = (category) => { const o = S().settings?.costGroups || {}; if (o[category]) return o[category]; if (/salar|payroll|wps/i.test(category)) return 'Salaries'; if (/freelanc|production|supplier|vendor|print|contractor|talent|media/i.test(category)) return 'Third-party suppliers'; if (/tax|vat|zakat|withholding/i.test(category)) return 'Tax'; return 'G&A'; };
+  E.costGroups = (months = 12) => { const from = E.months(months)[0]; const out = {}; E.COST_GROUPS.forEach(g => out[g] = 0); let total = 0; for (const e of store.list('expenses')) { if (e.status === 'rejected' || e.date < from) continue; const v = E.fx(e.amount, e.currency, e.date); out[E.costGroupOf(e.category)] += v; total += v; } return { groups: E.COST_GROUPS.map(g => ({ group: g, value: out[g], share: total ? out[g] / total * 100 : 0 })), total }; };
+  // Billing status: derived, never a checkbox. Projects: in_progress → ready_to_bill (approved/delivered, no invoice) → billed → collected. Retainers: one item per month.
+  E.billing = function () {
+    const items = []; const inv = store.list('invoices').filter(i => !['Cancelled'].includes(i.status)); const today = MSO.today(); const thisMonth = today.slice(0, 7);
+    for (const p of store.list('projects')) { if (!p.contractedRevenue) continue; const b = E.brand(p.brandId); const cur = b?.currency || E.base(); const mine = inv.filter(i => i.projectId === p.id); const invoiced = mine.reduce((a, i) => a + i.subtotal, 0); const collected = mine.reduce((a, i) => a + (i.collected || 0), 0); const done = ['Approved', 'Delivered', 'Closed'].includes(p.stage);
+      let state, since = null; if (invoiced >= p.contractedRevenue * 0.99) state = collected >= mine.reduce((a, i) => a + i.total, 0) - 0.01 ? 'collected' : 'billed'; else if (done) { state = 'ready_to_bill'; since = p.deliveredAt || p.clientDeadline; } else state = 'in_progress';
+      items.push({ kind: 'project', id: p.id, label: p.code + ' · ' + p.name, brandId: p.brandId, currency: cur, value: p.contractedRevenue - invoiced, valueBase: E.fx(p.contractedRevenue - invoiced, cur, since || today), state, since, days: since ? Math.max(0, MSO.daysBetween(since, today)) : 0 }); }
+    for (const b of store.list('brands')) { if (b.contractType !== 'retainer' || !b.retainerValue) continue; const start = (b.contractStart || today).slice(0, 7); const months = E.months(12).filter(m => m >= start && m <= thisMonth && (!b.contractEnd || m <= b.contractEnd.slice(0, 7)));
+      for (const m of months) { const got = inv.filter(i => i.brandId === b.id && !i.projectId && E.monthKey(i.issueDate) === m); let state, since = null; if (got.length) state = got.every(i => E.effectiveStatus(i) === 'Paid') ? 'collected' : 'billed'; else if (m < thisMonth) { state = 'ready_to_bill'; const d = new Date(m + '-01T12:00:00'); d.setMonth(d.getMonth() + 1); d.setDate(0); since = d.toISOString().slice(0, 10); } else state = 'in_progress';
+        items.push({ kind: 'retainer', id: b.id + ':' + m, brandId: b.id, label: b.name + ' · retainer ' + fmt.month(m), currency: b.currency, value: state === 'in_progress' || state === 'ready_to_bill' ? b.retainerValue : 0, valueBase: E.fx(b.retainerValue, b.currency, since || today), state, since, days: since ? Math.max(0, MSO.daysBetween(since, today)) : 0, month: m }); } }
+    const ready = items.filter(x => x.state === 'ready_to_bill'); const unbilled = ready.reduce((a, x) => a + x.valueBase, 0); const oldest = ready.length ? Math.max(...ready.map(x => x.days)) : 0;
+    return { items, ready: ready.sort((a, b) => b.days - a.days), unbilled, oldest, counts: { in_progress: items.filter(x => x.state === 'in_progress').length, ready_to_bill: ready.length, billed: items.filter(x => x.state === 'billed').length, collected: items.filter(x => x.state === 'collected').length } };
+  };
   E.aging = () => { const b = { current: 0, d30: 0, d60: 0, d90: 0, d90p: 0 }; const rows = []; for (const i of store.list('invoices')) { const out = E.outstandingBase(i); if (out <= 0) continue; const age = MSO.daysBetween(i.dueDate, MSO.today()); const k = age <= 0 ? 'current' : age <= 30 ? 'd30' : age <= 60 ? 'd60' : age <= 90 ? 'd90' : 'd90p'; b[k] += out; rows.push({ invoice: i, age, bucket: k, outstanding: out }); } return { buckets: b, rows: rows.sort((a, b) => b.age - a.age) }; };
   E.clientPaymentStats = (brandId) => { const paid = store.list('invoices').filter(i => i.brandId === brandId && (i.payments || []).length); const delays = paid.map(i => MSO.daysBetween(i.dueDate, i.payments[i.payments.length - 1].date)); const avg = delays.length ? delays.reduce((a, b) => a + b, 0) / delays.length : 0; const onTime = delays.length ? delays.filter(d => d <= 3).length / delays.length : 0.7; return { avgDelay: avg, onTime, count: delays.length }; };
   E.avgCollectionPeriod = () => { const rows = store.list('invoices').filter(i => (i.payments || []).length); if (!rows.length) return 0; return rows.reduce((a, i) => a + MSO.daysBetween(i.issueDate, i.payments[i.payments.length - 1].date), 0) / rows.length; };
@@ -330,12 +362,12 @@
     const monthsAhead = Math.ceil(days / 30);
     for (const e of Object.values(recurring)) { for (let m = 1; m <= monthsAhead; m++) { const amt = E.fx(e.amount, e.currency); outflow += amt; outflows.push({ label: e.vendor || e.category, amount: amt, when: m }); } }
     for (const e of store.list('expenses')) if (e.status === 'pending') { outflow += E.fx(e.amount, e.currency); outflows.push({ label: e.vendor || e.category, amount: E.fx(e.amount, e.currency), when: 0 }); }
-    for (const t of store.list('transactions')) if (!t.verified && !t.duplicateOf && t.type === 'debit') { outflow += E.fx(t.amount, t.currency); }
+    for (const t of store.list('transactions')) if (!t.verified && !t.duplicateOf && t.type === 'debit') { outflow += E.fx(t.amount, t.currency, t.date); }
     return { opening, inflow, outflow, closing: opening + inflow - outflow, inflows, outflows };
   };
   // Transaction matching: suggest invoices by amount (±1%), currency and counterparty tokens.
   E.matchInvoice = function (tx) {
-    const cands = store.list('invoices').filter(i => E.outstandingBase(i) > 0 && i.currency === (tx.currency || 'SAR'));
+    const cands = store.list('invoices').filter(i => E.outstandingBase(i) > 0 && i.currency === (tx.currency || E.base()));
     const scored = cands.map(i => { let s = 0; const out = i.total - (i.collected || 0); if (Math.abs(out - tx.amount) / Math.max(1, out) < 0.01) s += 60; else if (Math.abs(i.total * 0.5 - tx.amount) / i.total < 0.01) s += 35; const client = (E.brand(i.brandId)?.client || '').toUpperCase(); const cp = (tx.counterparty || '').toUpperCase(); if (cp && client && client.split(' ').some(w => w.length > 3 && cp.includes(w))) s += 30; if (tx.ref && (i.notes || '').includes(tx.ref)) s += 20; const age = Math.abs(MSO.daysBetween(i.dueDate, tx.date)); s += Math.max(0, 10 - age / 10); return { invoice: i, score: s }; }).filter(x => x.score >= 30).sort((a, b) => b.score - a.score);
     return scored.slice(0, 3);
   };
@@ -360,6 +392,7 @@
     for (const c of cap) { if (c.available === 0) continue; if (c.load > 115) push('high', 'overload', `${c.person.name} is overallocated this week`, `${fmt.num(c.allocated)} h planned against ${fmt.num(c.available)} h available (${fmt.pct(c.load)}).`, 'Rebalance one project to a lighter designer or move an internal deadline.', '#resources'); else if (c.load < 40 && c.person.role === 'designer') push('low', 'underused', `${c.person.name} has spare capacity`, `Only ${fmt.pct(c.load)} of the week is planned.`, 'Good candidate for the next incoming brief or for pitch work.', '#resources'); }
     const fc = E.cashForecast(60); if (fc.closing < 0) push('critical', 'cash', 'Projected cash shortfall within 60 days', `Opening ${fmt.money(fc.opening)}, expected in ${fmt.money(fc.inflow)}, out ${fmt.money(fc.outflow)}.`, 'Chase overdue receivables first; delay discretionary spend.', '#finance/cashflow'); else if (fc.closing < fc.outflow * 0.5) push('medium', 'cash', 'Cash cover is thin over the next 60 days', `Projected closing balance ${fmt.money(fc.closing)} covers under half of the outflows.`, 'Issue January retainer invoices early.', '#finance/cashflow');
     for (const b of store.list('brands')) { const d = MSO.daysBetween(MSO.today(), b.renewalDate); if (d >= -7 && d <= 45) push(d <= 14 ? 'high' : 'medium', 'renewal', `${b.name} contract ${d < 0 ? 'expired ' + (-d) + ' d ago' : 'renews in ' + d + ' d'}`, `${b.contractType === 'retainer' ? fmt.money(b.retainerValue, b.currency) + '/month' : 'Project contract'}, ends ${fmt.dateLong(b.contractEnd)}.`, 'Prepare the renewal proposal with delivered-vs-contracted scope.', '#brands/' + b.id); }
+    const bill = E.billing(); if (bill.ready.length) push(bill.oldest > 14 ? 'high' : 'medium', 'billing', `${fmt.money(bill.unbilled, null, { compact: true })} of delivered work is not yet invoiced`, bill.ready.slice(0, 3).map(x => `${x.label} (${x.days} d)`).join(', ') + '.', 'Issue the invoices from Finance → Invoices; the money is earned and the clock on payment terms has not started.', '#finance/invoices');
     const ms = E.monthlySeries(6); const last = ms.slice(-3); if (last.length === 3 && last[2].profit < last[1].profit && last[1].profit < last[0].profit) push('medium', 'profit', 'Profit has declined three months in a row', last.map(m => fmt.month(m.month) + ' ' + fmt.money(m.profit, null, { compact: true })).join(' → '), 'Review retainer pricing and overhead growth in BI.', '#bi');
     const order = { critical: 0, high: 1, medium: 2, low: 3 };
     return out.sort((a, b) => order[a.sev] - order[b.sev]);

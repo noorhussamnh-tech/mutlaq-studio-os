@@ -20,11 +20,26 @@ const roleForTitle = (team, title) => { const tm = TEAMS[team]; return tm && tm.
 const DEFAULT_RATE = { ceo: 420, pm: 260, accountant: 210, designer: 190, freelancer: 220 };
 const COLORS = ['#345CFF', '#E6009D', '#5F8A00', '#B45309', '#0E7490', '#7C3AED', '#BE123C'];
 
+const FX_URL = 'https://open.er-api.com/v6/latest/USD'; // free, no key, updated daily
+async function ensureFx(env, ctx) {
+  const today = new Date().toISOString().slice(0, 10);
+  const have = await env.DB.prepare('select date from fx_rates where date = ?').bind(today).first();
+  if (have) return;
+  const job = (async () => { try { const r = await fetch(FX_URL, { cf: { cacheTtl: 3600 } }); if (!r.ok) return; const j = await r.json(); if (j.result !== 'success' || !j.rates) return; await env.DB.prepare('insert or replace into fx_rates (date, base, rates, source, fetched_at) values (?,?,?,?,?)').bind(today, 'USD', JSON.stringify(j.rates), 'open.er-api.com', now()).run(); } catch (e) { console.log('fx fetch failed', e.message); } })();
+  if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+}
+async function fxPayload(env) {
+  const rows = (await env.DB.prepare('select date, rates, source from fx_rates order by date desc limit 400').all()).results || [];
+  const history = rows.map(r => ({ date: r.date, source: r.source, rates: JSON.parse(r.rates) })).reverse();
+  return { latest: history[history.length - 1] || null, history };
+}
+
 export default {
+  async scheduled(event, env, ctx) { await ensureFx(env, null); },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
-      try { return withCors(request, env, await api(request, env, url)); }
+      try { return withCors(request, env, await api(request, env, url, ctx)); }
       catch (e) { const status = e.status || 500; return withCors(request, env, json({ error: e.message || 'Server error' }, status)); }
     }
     if (env.ASSETS) return env.ASSETS.fetch(request);
@@ -106,7 +121,7 @@ const rowFor = (c, doc) => [c, doc.id, JSON.stringify(doc), doc.projectId || nul
 const UPSERT = 'insert into docs (collection, id, data, project_id, person_id, brand_id, updated_at) values (?,?,?,?,?,?,?) on conflict(collection, id) do update set data = excluded.data, project_id = excluded.project_id, person_id = excluded.person_id, brand_id = excluded.brand_id, updated_at = excluded.updated_at';
 
 /* ---------- router ---------- */
-async function api(request, env, url) {
+async function api(request, env, url, ctx) {
   const path = url.pathname.replace(/^\/api/, '') || '/'; const method = request.method;
   if (method === 'OPTIONS') return new Response(null, { status: 204 });
   if (path === '/health') return json({ ok: true, service: 'mutlaq-studio-os', time: now() });
@@ -192,8 +207,9 @@ async function api(request, env, url) {
   if (!user.role) throw fail(user.status === 'declined' ? 'Your access request was declined.' : 'Your account is waiting for approval by the studio director.', 403);
   const onProject = await projectChecker(env, user);
 
+  if (path === '/fx' && method === 'GET') { await ensureFx(env, null); return json(await fxPayload(env)); }
   if (path === '/data' && method === 'GET') {
-    const out = {}; const s = await env.DB.prepare("select data from settings where id = 'studio'").first(); out.settings = s ? JSON.parse(s.data) : null;
+    await ensureFx(env, ctx); const out = { fx: await fxPayload(env) }; const s = await env.DB.prepare("select data from settings where id = 'studio'").first(); out.settings = s ? JSON.parse(s.data) : null;
     const rows = await env.DB.prepare('select collection, id, data from docs').all(); for (const c of COLLECTIONS) out[c] = [];
     for (const r of rows.results || []) { if (!COLLECTIONS.includes(r.collection)) continue; const doc = parse(r); if (canRead(r.collection, doc, user, onProject)) out[r.collection].push(doc); }
     if (EXTERNAL(user.role)) { // strip money and private fields the UI never shows these roles anyway

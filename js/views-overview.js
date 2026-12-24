@@ -1,94 +1,102 @@
-/* Studio Overview — the command center. CEO sees finance + operations; PM sees operations; accountant sees finance. */
+/* Studio Overview — four questions, each answered Red / Amber / Green with the metrics that justify it and one action. */
 (function () {
   const MSO = window.MSO; const { h, t, fmt, esc, store, engine: E, ui: U, charts: C, icon } = MSO;
+  const RAG = { Green: 'good', Amber: 'warn', Red: 'bad' };
+  const money = (v, o) => fmt.money(v, null, Object.assign({ compact: true }, o || {}));
+  function question(title, rag, answer, body, action) {
+    const sec = h('section', { class: 'q card' });
+    sec.append(h('div', { class: 'qhead' }, h('div', {}, h('h2', { text: title }), h('div', { class: 'qanswer' }, h('span', { class: 'pill ' + RAG[rag], text: rag }), h('span', { text: answer }))), action ? h('button', { class: 'btn sm', text: action.label, onclick: action.run }) : null));
+    sec.append(body); return sec;
+  }
+  const pct = (a, b) => b ? a / b * 100 : 0;
+
   MSO.views.overview = { render(page) {
-    const role = MSO.role(); const money = MSO.canSeeMoney(role); const s = E.summary(); const alerts = E.alerts();
-    const ms = E.monthlySeries(12); const last = ms[ms.length - 1], prev = ms[ms.length - 2];
-    const delta = (a, b) => b ? (a - b) / Math.abs(b) * 100 : null;
-    page.append(MSO.pageHead(role === 'accountant' ? 'Financial pulse' : 'Studio command center', role === 'pm' ? 'What is moving, what is stuck and who is stretched, as of ' + fmt.dateLong(MSO.today()) + '.' : 'The state of the studio as of ' + fmt.dateLong(MSO.today()) + '.',
-      [h('button', { class: 'btn sm', html: icon('refresh', 'sm') + ' Refresh', onclick: () => MSO.rerender() })]));
-
+    const role = MSO.role(); const canMoney = MSO.canSeeMoney(role); const s = E.summary(); const base = E.base();
+    page.append(MSO.pageHead(role === 'accountant' ? 'Financial pulse' : 'Studio command center', 'Four questions, answered from the records in this workspace as of ' + fmt.dateLong(MSO.today()) + '.', [h('button', { class: 'btn sm', html: icon('refresh', 'sm') + ' Refresh', onclick: () => MSO.rerender() })]));
     const pendingCard = MSO.pendingRequestsCard && MSO.pendingRequestsCard(); if (pendingCard) page.append(pendingCard);
-    // KPI tiles
-    const tiles = h('div', { class: 'tiles' });
-    if (money) {
-      tiles.append(
-        U.tile({ k: t('contracted'), v: fmt.money(s.contracted, null, { compact: true }), n: 'Signed projects + retainer terms', cls: 'hero' }),
-        U.tile({ k: t('recognized'), v: fmt.money(s.recognized, null, { compact: true }), n: 'Earned by progress and months served' }),
-        U.tile({ k: t('invoiced'), v: fmt.money(s.invoiced, null, { compact: true }), n: 'Excluding tax, all time', spark: ms.map(m => m.revenue) }),
-        U.tile({ k: t('collected'), v: fmt.money(s.collected, null, { compact: true }), n: 'Cash received incl. tax', spark: ms.map(m => m.collected) }),
-        U.tile({ k: t('outstanding'), v: fmt.money(s.outstanding, null, { compact: true }), n: fmt.money(s.overdue, null, { compact: true }) + ' overdue', cls: s.overdue > 0 ? 'bad' : '' , onclick: () => MSO.go('finance-receivables') }),
-        U.tile({ k: t('opex') + ' YTD', v: fmt.money(s.opexYTD, null, { compact: true }), n: 'Salaries, software, production, office', spark: ms.map(m => m.expenses) }),
-        U.tile({ k: t('gross') + ' YTD', v: fmt.money(s.gross, null, { compact: true }), n: 'Revenue minus billable labour and direct costs' }),
-        U.tile({ k: t('opprofit') + ' YTD', v: fmt.money(s.operating, null, { compact: true }), n: t('margin') + ' ' + fmt.pct(s.margin, 1), cls: s.operating >= 0 ? 'good' : 'bad' }),
-        U.tile({ k: t('cash'), v: fmt.money(s.cash, null, { compact: true }), n: 'Verified balances across accounts', onclick: () => MSO.go('finance-cashflow') }),
-        U.tile({ k: t('projected'), v: fmt.money(s.projectedCash, null, { compact: true }), n: 'Expected collections minus commitments', cls: s.projectedCash < 0 ? 'bad' : 'accent' })
-      );
-    }
-    tiles.append(
-      U.tile({ k: t('active'), v: String(s.active), n: store.list('projects').filter(p => E.isOpen(p) && p.recurring).length + ' recurring', onclick: () => MSO.go('pipeline') }),
-      U.tile({ k: t('at_risk'), v: String(s.atRisk), n: s.atRiskList.slice(0, 2).map(p => p.code).join(', ') || 'None', cls: s.atRisk ? 'pink' : 'good', onclick: () => MSO.go('pipeline') }),
-      U.tile({ k: t('ontime'), v: s.onTime == null ? '—' : fmt.pct(s.onTime), n: 'Delivered on or before client deadline' }),
-      U.tile({ k: t('utilization'), v: fmt.pct(s.utilization), n: 'Logged vs available, this week', onclick: () => MSO.go('resources') })
-    );
-    if (money) tiles.append(U.tile({ k: t('concentration'), v: fmt.pct(s.concentration), n: s.topClient + ' of last 12 months revenue', cls: s.concentration > 35 ? 'warn' : '' }));
-    page.append(tiles);
+    const ms = E.monthlySeries(12); const ytd = MSO.today().slice(0, 4);
 
-    // Attention panel + intelligence
-    const grid = h('div', { class: 'grid', style: { gridTemplateColumns: 'minmax(0,1.15fr) minmax(0,1fr)' } });
-    const visible = alerts.filter(a => money || !['overdue', 'cash', 'profit', 'budget', 'renewal'].includes(a.type));
-    const att = U.card(t('attention'), null, h('span', { class: 'pill ' + (visible.some(a => a.sev === 'critical') ? 'bad' : visible.length ? 'warn' : 'good'), text: visible.length + ' items' }));
-    const list = h('div', { class: 'alerts' }); let shown = 8;
-    const draw = () => { list.innerHTML = ''; visible.slice(0, shown).forEach(a => list.append(h('div', { class: 'alert', style: { cursor: 'pointer' }, onclick: () => { if (a.link.startsWith('#pipeline/')) MSO.openProject(a.link.split('/')[1]); else if (a.link.startsWith('#brands/')) MSO.go('brands', { open: { brand: a.link.split('/')[1] } }); else MSO.go(a.link.slice(1).replace('/', '-')); } }, h('span', { class: 'sev ' + a.sev }), h('div', {}, h('div', { class: 't', text: a.title }), h('div', { class: 'why' }, h('b', { text: t('why') + ': ' }), a.why), h('div', { class: 'act' }, h('b', { text: t('action') }), h('span', { text: a.action }))), h('span', { class: 'faint', html: icon('chevron', 'sm') })))); if (!visible.length) list.append(U.empty(t('all_clear'))); if (visible.length > shown) list.append(h('button', { class: 'btn ghost sm', text: `Show ${visible.length - shown} more`, onclick: () => { shown += 10; draw(); } })); };
-    draw(); att.append(list); grid.append(att);
-
-    const right = h('div', { class: 'stack' });
-    if (money) {
-      right.append(U.card('Revenue vs expenses vs profit', C.bars({ data: ms.map(m => ({ label: fmt.month(m.month), values: [m.revenue, m.expenses] })), names: ['Revenue (invoiced)', 'Expenses', 'Profit'], line: ms.map(m => m.profit), height: 230, label: 'Monthly revenue, expenses and profit' })));
-      const fc = [30, 60, 90].map(d => ({ d, f: E.cashForecast(d) }));
-      right.append(U.card('Cash flow projection', h('div', { class: 'stack' }, h('div', { class: 'tiles' }, ...fc.map(({ d, f }) => U.tile({ k: d + ' days', v: fmt.money(f.closing, null, { compact: true }), n: `in ${fmt.money(f.inflow, null, { compact: true })} · out ${fmt.money(f.outflow, null, { compact: true })}`, cls: f.closing < 0 ? 'bad' : '' }))), h('p', { class: 'tiny muted', text: 'Inflows are weighted by each client\'s payment history. Outflows include recurring commitments, pending expenses and unverified debits.' })), h('button', { class: 'btn sm ghost', text: 'Open cash flow', onclick: () => MSO.go('finance-cashflow') })));
-    } else {
-      right.append(U.card('Pipeline by stage', C.hbars(store.state.settings.stages.map(st => ({ label: st, value: store.list('projects').filter(p => p.stage === st).length })).filter(r => r.value), { fmtV: v => v + ' projects' })));
-      const cap = E.teamCapacity(MSO.weekStart());
-      right.append(U.card('Team capacity vs committed workload', C.hbars(cap.map(c => ({ label: c.person.name.split(' ')[0], value: c.allocated, cap: c.available, over: c.allocated > c.available * 1.05, sub: fmt.num(c.available) + ' h available' })), { fmtV: v => fmt.num(v) + ' h', max: Math.max(...cap.map(c => Math.max(c.available, c.allocated))) }), h('button', { class: 'btn sm ghost', text: 'Open resource planning', onclick: () => MSO.go('resources') })));
-    }
-    grid.append(right); page.append(grid);
-
-    if (money) {
-      const byBrand = E.revenueByBrand(12), byRegion = E.revenueByRegion(12), bySvc = E.revenueByService(12);
-      const g2 = h('div', { class: 'grid c3' });
-      g2.append(U.card('Revenue & profitability by brand', C.hbars(byBrand.map(r => ({ label: E.brand(r.brandId)?.name || '—', value: r.revenue, sub: fmt.pct(r.margin) + ' margin', color: r.margin < 20 ? 'var(--s2)' : 'var(--s1)', href: r.brandId })), {}), h('p', { class: 'note', text: 'Last 12 months, invoiced excluding tax. Magenta marks margins under 20%.' })));
-      g2.append(U.card('Revenue & profitability by region', C.hbars(byRegion.map(r => ({ label: r.region, value: r.revenue, sub: fmt.pct(r.margin) + ' margin' })))));
-      g2.append(U.card('Revenue by service category', C.hbars(bySvc.map(r => ({ label: r.type, value: r.revenue })))));
-      page.append(g2);
-      g2.querySelectorAll('.hrow[data-href]').forEach(r => r.onclick = () => MSO.go('brands', { open: { brand: r.dataset.href } }));
-
-      const g3 = h('div', { class: 'grid c2' });
-      const total = byBrand.reduce((a, b) => a + b.revenue, 0);
-      g3.append(U.card('Client concentration & dependency', h('div', {}, C.segments(byBrand.slice(0, 3).map((r, i) => ({ label: E.brand(r.brandId)?.name, value: r.revenue, color: C.series[i] })).concat([{ label: 'Others', value: byBrand.slice(3).reduce((a, b) => a + b.revenue, 0), color: 'var(--ink-faint)' }])), h('p', { class: 'note', text: `Top client is ${fmt.pct(s.concentration)} of revenue. ${s.concentration > 35 ? 'Above the 35% comfort line: losing this account would stress payroll cover.' : 'Within a healthy range.'}` }))));
-      const proj = E.projectsComputed().filter(p => p.contractedRevenue > 0).sort((a, b) => a.c.margin - b.c.margin);
-      g3.append(U.card('Project profitability (lowest margins first)', U.table([
-        { l: 'Project', v: p => h('div', {}, h('div', { class: 'semi', text: p.name }), h('div', { class: 'tiny muted', text: p.code + ' · ' + (E.brand(p.brandId)?.name || '') })) },
-        { l: 'Revenue', r: true, v: p => U.money(p.c.revenue, null, { compact: true }) }, { l: 'Cost', r: true, v: p => U.money(p.c.cost, null, { compact: true }) },
-        { l: 'Margin', r: true, v: p => h('span', { class: 'pill ' + (p.c.margin < 20 ? 'bad' : p.c.margin < 40 ? 'warn' : 'good'), text: fmt.pct(p.c.margin) }) }
-      ], proj.slice(0, 8), { onRow: p => MSO.openProject(p.id) })));
-      page.append(g3);
-
-      // Upcoming obligations + forecast
-      const fc90 = E.cashForecast(90);
-      const obligations = fc90.outflows.filter(o => o.when <= 1).sort((a, b) => b.amount - a.amount).slice(0, 8);
-      const g4 = h('div', { class: 'grid c2' });
-      g4.append(U.card('Upcoming financial obligations (next 30 days)', C.hbars(obligations.map(o => ({ label: o.label, value: o.amount, color: 'var(--s2)' })))));
-      const fcMonths = E.months(1).concat([1, 2, 3].map(i => { const d = new Date(MSO.now().getFullYear(), MSO.now().getMonth() + i, 1); return d.toISOString().slice(0, 7); }));
-      const retainerMonthly = store.list('brands').filter(b => b.contractType === 'retainer').reduce((a, b) => a + E.fx(b.retainerValue, b.currency), 0);
-      const projRemaining = E.projectsComputed().filter(E.isOpen).reduce((a, p) => a + p.c.revenue * (1 - (p.progress || 0) / 100), 0);
-      const forecast = fcMonths.map((m, i) => i === 0 ? ms[ms.length - 1].revenue : retainerMonthly + projRemaining / 3);
-      g4.append(U.card('Forecasted revenue', C.lines({ labels: fcMonths.map(fmt.month), series: [{ name: 'Forecast', values: forecast, dashed: true }], height: 200, label: 'Forecasted revenue' }), h('p', { class: 'note', text: 'Retainers at contracted value plus the unearned balance of open projects spread over the coming quarter.' })));
-      page.append(g4);
+    /* ---------- 1. How healthy are our financials? ---------- */
+    if (canMoney) {
+      const byCur = E.revenueByCurrency(12); const cg = E.costGroups(12); const stamp = E.fxStamp();
+      const rev12 = byCur.reduce((a, r) => a + r.base, 0); const margin12 = rev12 ? (rev12 - cg.total) / rev12 * 100 : 0;
+      const mtd = ms[ms.length - 1]; const revYTD = ms.filter(m => m.month.startsWith(ytd)).reduce((a, m) => a + m.revenue, 0); const costYTD = ms.filter(m => m.month.startsWith(ytd)).reduce((a, m) => a + m.expenses, 0);
+      const exposure = byCur.filter(r => r.currency !== base).sort((a, b) => b.share - a.share)[0];
+      const rag = margin12 >= 20 ? 'Green' : margin12 >= 10 ? 'Amber' : 'Red';
+      const answer = `${fmt.pct(margin12)} operating margin over 12 months${exposure ? `, ${fmt.pct(exposure.share)} of revenue billed in ${exposure.currency}` : ''}.`;
+      const body = h('div', { class: 'stack' });
+      body.append(h('div', { class: 'tiles' },
+        U.tile({ k: 'Total revenue · ' + base, v: money(revYTD), n: 'Year to date, excl. tax · ' + money(mtd.revenue) + ' this month', cls: 'hero', spark: ms.map(m => m.revenue) }),
+        U.tile({ k: 'Total cost · ' + base, v: money(costYTD), n: 'Year to date · ' + money(mtd.expenses) + ' this month', spark: ms.map(m => m.expenses) }),
+        U.tile({ k: 'Operating profit', v: money(revYTD - costYTD), n: fmt.pct(pct(revYTD - costYTD, revYTD), 1) + ' margin YTD', cls: revYTD - costYTD >= 0 ? 'good' : 'bad' }),
+        U.tile({ k: 'Verified cash', v: money(s.cash), n: 'Across all accounts at today\'s rate', onclick: () => MSO.go('finance-cashflow') }),
+        U.tile({ k: 'Exchange rate today', v: stamp ? stamp.pairs.slice(0, 2).map(p => `<small>1 ${base} =</small> ${fmt.num(p.rate, p.rate > 20 ? 1 : 3)} <small>${esc(p.cur)}</small>`).join('<br>') : '—', n: stamp ? `${stamp.pairs.slice(2).map(p => '1 ' + base + ' = ' + fmt.num(p.rate, 3) + ' ' + p.cur).join(' · ')}${stamp.pairs.length > 2 ? ' · ' : ''}${stamp.source} · ${fmt.date(stamp.date)}` : 'No rate feed yet', cls: 'accent' })));
+      const g = h('div', { class: 'grid c2' });
+      // incoming revenue by currency
+      const curCard = U.card('Incoming revenue by currency · last 12 months');
+      curCard.append(U.table([{ l: 'Currency', v: r => h('b', { class: 'mono', text: r.currency }) }, { l: 'Invoiced (native)', r: true, v: r => h('span', { class: 'num', text: fmt.money(r.native, r.currency) }) }, { l: 'In ' + base, r: true, v: r => h('b', { class: 'num', text: money(r.base) }) }, { l: 'Collected', r: true, v: r => h('span', { class: 'num muted', text: money(r.collectedBase) }) }, { l: 'Share', v: r => h('div', { class: 'row', style: { minWidth: '120px' } }, U.progress(r.share), h('span', { class: 'tiny num', text: fmt.pct(r.share) })) }], byCur, { empty: 'No invoices issued yet.' }));
+      curCard.append(h('p', { class: 'note', text: 'Each invoice is converted at the rate of its issue date, each payment at the rate of its payment date, so history does not move when today\'s rate moves.' }));
+      g.append(curCard);
+      // cost groups
+      const costCard = U.card('Cost by group · last 12 months', C.hbars(cg.groups.map(x => ({ label: x.group, value: x.value, sub: fmt.pct(x.share), color: 'var(--s2)' })), { max: Math.max(1, ...cg.groups.map(x => x.value)) }), h('p', { class: 'note', text: `Total ${money(cg.total)}. Salaries, third-party suppliers (freelancers, production), tax, and general & administrative. Categories map to groups automatically; override in Settings → Finance.` }));
+      costCard.append(h('button', { class: 'btn sm ghost', text: 'Open expenses', onclick: () => MSO.go('finance-expenses') })); g.append(costCard);
+      body.append(g);
+      body.append(U.card('Revenue, cost and profit by month · ' + base, C.bars({ data: ms.map(m => ({ label: fmt.month(m.month), values: [m.revenue, m.expenses] })), names: ['Revenue', 'Cost', 'Profit'], line: ms.map(m => m.profit), height: 220, label: 'Monthly revenue, cost and profit' })));
+      page.append(question('How healthy are our financials?', rag, answer, body, { label: 'Open BI', run: () => MSO.go('bi') }));
     }
 
-    // Activity
+    /* ---------- 2. Are we getting paid? ---------- */
+    if (canMoney) {
+      const ag = E.aging(); const bill = E.billing(); const recv = Object.values(ag.buckets).reduce((a, b) => a + b, 0); const overdue = recv - ag.buckets.current; const overdueShare = pct(overdue, recv);
+      const rag = overdueShare > 25 || bill.oldest > 30 ? 'Red' : overdueShare > 10 || bill.oldest > 14 ? 'Amber' : 'Green';
+      const answer = `${money(overdue)} overdue (${fmt.pct(overdueShare)} of receivables); ${bill.ready.length ? money(bill.unbilled) + ' delivered but not yet invoiced, oldest ' + bill.oldest + ' days' : 'nothing waiting to be invoiced'}.`;
+      const body = h('div', { class: 'stack' });
+      body.append(h('div', { class: 'tiles' },
+        U.tile({ k: 'Invoiced YTD', v: money(s.revenueYTD) }), U.tile({ k: 'Collected YTD', v: money(ms.filter(m => m.month.startsWith(ytd)).reduce((a, m) => a + m.collected, 0)), n: 'Incl. tax' }),
+        U.tile({ k: 'Receivables', v: money(recv), n: money(overdue) + ' overdue', cls: overdue ? 'bad' : '', onclick: () => MSO.go('finance-receivables') }),
+        U.tile({ k: 'Ready to bill', v: money(bill.unbilled), n: bill.ready.length + ' items · delivered, no invoice yet', cls: bill.ready.length ? 'pink' : 'good', onclick: () => MSO.go('finance-invoices') }),
+        U.tile({ k: 'Days to collect', v: fmt.num(E.avgCollectionPeriod()) + '<small> days</small>', n: 'Issue to final payment · terms ' + store.state.settings.studio.paymentTerms + ' d' })));
+      const g = h('div', { class: 'grid c2' });
+      g.append(U.card('Billing pipeline', C.segments([['in_progress', 'In progress', 'var(--ink-faint)'], ['ready_to_bill', 'Ready to bill', 'var(--s2)'], ['billed', 'Billed', 'var(--s1)'], ['collected', 'Collected', 'var(--s3)']].map(([k, l, c]) => ({ label: l + ' (' + bill.counts[k] + ')', value: bill.counts[k], color: c }))), h('p', { class: 'note', text: 'Billing status is derived from project stage and the invoice register, never from a checkbox. "Ready to bill" is work that is approved or delivered, or a retainer month that has ended, with no invoice linked.' }), bill.ready.length ? U.table([{ l: 'Item', v: x => x.label }, { l: 'Client', v: x => U.brandChip(x.brandId) }, { l: 'Value', r: true, v: x => U.money(x.value, x.currency) }, { l: 'Waiting', r: true, v: x => h('span', { class: 'pill ' + (x.days > 30 ? 'bad' : x.days > 14 ? 'warn' : ''), text: x.days + ' d' }) }, { l: '', v: x => h('button', { class: 'btn xs primary', text: 'Invoice', onclick: () => MSO.newInvoice(x.kind === 'project' ? { brandId: x.brandId, projectId: x.id, lines: [{ desc: x.label, price: x.value }] } : { brandId: x.brandId, recurring: true, lines: [{ desc: 'Monthly retainer ' + fmt.month(x.month), price: x.value }] }) }) }], bill.ready.slice(0, 6)) : null));
+      g.append(U.card('Receivables aging', C.hbars([['current', 'Not yet due'], ['d30', '1–30 days'], ['d60', '31–60 days'], ['d90', '61–90 days'], ['d90p', 'Over 90 days']].map(([k, l], i) => ({ label: l, value: ag.buckets[k], color: i === 0 ? 'var(--s1)' : i < 3 ? 'var(--warn)' : 'var(--bad)' }))), h('button', { class: 'btn sm ghost', text: 'Open receivables', onclick: () => MSO.go('finance-receivables') })));
+      body.append(g);
+      page.append(question('Are we getting paid?', rag, answer, body, { label: 'Open finance', run: () => MSO.go('finance') }));
+    }
+
+    /* ---------- 3. Are we delivering? ---------- */
+    if (role !== 'accountant' || true) {
+      const projects = E.projectsComputed().filter(E.isOpen); const critical = projects.filter(p => p.c.risk.level === 'critical'), high = projects.filter(p => p.c.risk.level === 'high');
+      const waiting = store.list('submissions').filter(x => x.status === 'client_review').length; const internal = store.list('submissions').filter(x => x.status === 'internal_review').length;
+      const rag = critical.length ? 'Red' : high.length || (s.onTime != null && s.onTime < 80) ? 'Amber' : 'Green';
+      const answer = `${projects.length} active projects, ${critical.length + high.length} at risk; ${s.onTime == null ? 'no deliveries yet' : fmt.pct(s.onTime) + ' delivered on time'}.`;
+      const body = h('div', { class: 'stack' });
+      body.append(h('div', { class: 'tiles' }, U.tile({ k: 'Active projects', v: String(projects.length), n: projects.filter(p => p.recurring).length + ' recurring', onclick: () => MSO.go('pipeline') }), U.tile({ k: 'At risk', v: String(critical.length + high.length), n: critical.length + ' critical · ' + high.length + ' high', cls: critical.length ? 'bad' : high.length ? 'pink' : 'good' }), U.tile({ k: 'On-time delivery', v: s.onTime == null ? '—' : fmt.pct(s.onTime), n: 'Delivered on or before client deadline' }), U.tile({ k: 'Awaiting client', v: String(waiting), n: internal + ' in internal review', onclick: () => MSO.go('review') }), U.tile({ k: 'Due in 7 days', v: String(projects.filter(p => p.c.daysLeft >= 0 && p.c.daysLeft <= 7).length), n: projects.filter(p => p.c.daysLeft < 0).length + ' past client deadline', cls: projects.some(p => p.c.daysLeft < 0) ? 'warn' : '' })));
+      const risky = projects.filter(p => p.c.risk.level !== 'low').sort((a, b) => b.c.risk.score - a.c.risk.score).slice(0, 6);
+      if (risky.length) body.append(U.card('Projects needing a decision', U.table([{ l: 'Project', v: p => h('div', {}, h('div', { class: 'semi', text: p.name }), h('div', { class: 'tiny muted', text: p.code + ' · ' + (E.brand(p.brandId)?.name || '') })) }, { l: 'Stage', v: p => U.stagePill(p.stage) }, { l: 'Team', v: p => U.avatars(p.designerIds) }, { l: 'Client deadline', nowrap: true, v: p => h('span', { class: p.c.daysLeft < 0 ? 'pill bad' : p.c.daysLeft <= 3 ? 'pill warn' : '', text: fmt.rel(p.clientDeadline) }) }, { l: 'Risk', v: p => U.riskPill(p.c.risk) }, { l: 'Why', v: p => h('span', { class: 'small muted', text: p.c.risk.reasons.slice(0, 2).join('. ') }) }], risky, { onRow: p => MSO.openProject(p.id) })));
+      page.append(question('Are we delivering?', rag, answer, body, { label: 'Open pipeline', run: () => MSO.go('pipeline') }));
+    }
+
+    /* ---------- 4. Is the team sustainable? ---------- */
+    {
+      const cap = E.teamCapacity(MSO.weekStart()).filter(c => c.available > 0); const over = cap.filter(c => c.load > 115), near = cap.filter(c => c.load > 95 && c.load <= 115), idle = cap.filter(c => c.load < 50);
+      const avail = cap.reduce((a, c) => a + c.available, 0), alloc = cap.reduce((a, c) => a + c.allocated, 0); const loadPct = pct(alloc, avail);
+      const freelance = store.list('timeEntries').filter(x => x.date >= MSO.addDays(MSO.today(), -28)); const flShare = pct(freelance.filter(x => E.person(x.personId)?.role === 'freelancer').reduce((a, x) => a + x.hours, 0), freelance.reduce((a, x) => a + x.hours, 0));
+      const rag = over.length ? 'Red' : near.length || loadPct > 95 ? 'Amber' : 'Green';
+      const answer = `${fmt.pct(loadPct)} of this week's capacity is committed; ${over.length ? over.map(c => c.person.name.split(' ')[0]).join(', ') + (over.length > 1 ? ' are' : ' is') + ' overallocated' : 'nobody is overallocated'}${idle.length ? `, ${idle.map(c => c.person.name.split(' ')[0]).join(', ')} ${idle.length > 1 ? 'have' : 'has'} room` : ''}.`;
+      const body = h('div', { class: 'stack' });
+      body.append(h('div', { class: 'tiles' }, U.tile({ k: 'Utilisation', v: fmt.pct(s.utilization), n: 'Logged vs available, this week', cls: s.utilization > 90 ? 'warn' : '' }), U.tile({ k: 'Committed load', v: fmt.pct(loadPct), n: fmt.num(alloc) + ' of ' + fmt.num(avail) + ' h this week', cls: loadPct > 100 ? 'bad' : '' }), U.tile({ k: 'Overallocated', v: String(over.length), n: near.length + ' near the limit', cls: over.length ? 'pink' : 'good' }), U.tile({ k: 'Freelance share', v: fmt.pct(flShare), n: 'Of hours logged in the last 4 weeks' }), U.tile({ k: 'On leave this week', v: String(cap.filter(c => c.days.some(d => d.onLeave && d.isWork)).length), n: 'People with at least one day off' })));
+      body.append(U.card('Capacity vs committed workload · this week', C.hbars(cap.sort((a, b) => b.load - a.load).map(c => ({ label: c.person.name.split(' ')[0] + (c.person.role === 'freelancer' ? ' (freelance)' : ''), value: c.allocated, cap: c.available, over: c.load > 115, sub: fmt.pct(c.load) + ' of ' + fmt.num(c.available) + ' h' })), { fmtV: v => fmt.num(v) + ' h', max: Math.max(1, ...cap.map(c => Math.max(c.available, c.allocated))) }), h('p', { class: 'note', text: 'Hours are a planning signal, never a performance score. Sustained weeks above 90% are a burnout risk.' })));
+      page.append(question('Is the team sustainable?', rag, answer, body, { label: 'Open resources', run: () => MSO.go('resources') }));
+    }
+
+    /* ---------- Attention + activity ---------- */
+    const alerts = E.alerts().filter(a => canMoney || !['overdue', 'cash', 'profit', 'budget', 'renewal', 'billing'].includes(a.type));
+    const att = U.card(t('attention'), null, h('span', { class: 'pill ' + (alerts.some(a => a.sev === 'critical') ? 'bad' : alerts.length ? 'warn' : 'good'), text: alerts.length + ' items' }));
+    const list = h('div', { class: 'alerts' }); let shown = 6;
+    const draw = () => { list.innerHTML = ''; alerts.slice(0, shown).forEach(a => list.append(h('div', { class: 'alert', style: { cursor: 'pointer' }, onclick: () => { if (a.link.startsWith('#pipeline/')) MSO.openProject(a.link.split('/')[1]); else if (a.link.startsWith('#brands/')) MSO.go('brands', { open: { brand: a.link.split('/')[1] } }); else MSO.go(a.link.slice(1).replace('/', '-')); } }, h('span', { class: 'sev ' + a.sev }), h('div', {}, h('div', { class: 't', text: a.title }), h('div', { class: 'why' }, h('b', { text: t('why') + ': ' }), a.why), h('div', { class: 'act' }, h('b', { text: t('action') }), h('span', { text: a.action }))), h('span', { class: 'faint', html: icon('chevron', 'sm') })))); if (!alerts.length) list.append(U.empty(t('all_clear'))); if (alerts.length > shown) list.append(h('button', { class: 'btn ghost sm', text: `Show ${alerts.length - shown} more`, onclick: () => { shown += 10; draw(); } })); };
+    draw(); att.append(list);
     const act = store.list('activity').slice().sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
-    page.append(U.card('Recent activity', h('div', { class: 'stack gap-sm' }, ...act.map(a => h('div', { class: 'row small' }, U.avatar(a.by === 'client' ? { name: 'Client', color: 'var(--pink)' } : a.by, 'sm'), h('span', { class: 'grow truncate' }, h('b', { text: U.personName(a.by) + ' ' }), a.text, a.projectId ? h('a', { href: '#pipeline', class: 'muted', text: ' · ' + (E.project(a.projectId)?.code || ''), onclick: (e) => { e.preventDefault(); MSO.openProject(a.projectId); } }) : null), h('span', { class: 'tiny faint nowrap', text: fmt.dateTime(a.at) }))), act.length ? null : U.empty())));
+    const actCard = U.card('Recent activity', h('div', { class: 'stack gap-sm' }, ...act.map(a => h('div', { class: 'row small' }, U.avatar(a.by === 'client' ? { name: 'Client', color: 'var(--pink)' } : (E.person(a.by) || { name: String(a.by || '?'), color: 'var(--ink-faint)' }), 'sm'), h('span', { class: 'grow truncate' }, h('b', { text: (E.person(a.by)?.name || (typeof a.by === 'string' && a.by.includes('@') ? a.by : U.personName(a.by))) + ' ' }), a.text, a.projectId ? h('a', { href: '#pipeline', class: 'muted', text: ' · ' + (E.project(a.projectId)?.code || ''), onclick: (e) => { e.preventDefault(); MSO.openProject(a.projectId); } }) : null), h('span', { class: 'tiny faint nowrap', text: fmt.dateTime(a.at) }))), act.length ? null : U.empty()));
+    page.append(h('div', { class: 'grid', style: { gridTemplateColumns: 'minmax(0,1.2fr) minmax(0,.8fr)' } }, att, actCard));
   } };
 })();

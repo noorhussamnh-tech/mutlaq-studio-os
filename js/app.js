@@ -163,9 +163,14 @@
     if (MSO.sb) { MSO.auth = supabaseAuth(); await bootSupabase(); return; }
     // 3. Demo workspace
     if (!store.state.ready) await store.init(MSO.DemoAdapter());
+    MSO.refreshLiveFx();
     await MSO.gmail.init();
     let s = null; try { s = JSON.parse(sessionStorage.getItem('mso.session') || 'null'); } catch (e) {}
     if (s && E.person(s.personId)) { setSession(s); renderShell(); } else renderAuth();
+  };
+  // Pull today's USD rates in the browser when there is no Worker to do it (demo on a static host, Supabase). Silently keeps the stored rates if blocked.
+  MSO.refreshLiveFx = async function () {
+    try { const r = await fetch('https://open.er-api.com/v6/latest/USD', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (j.result !== 'success') return; const today = new Date().toISOString().slice(0, 10); const entry = { date: today, source: 'open.er-api.com', rates: j.rates }; const fx = store.state.fx || { history: [] }; const hist = (fx.history || []).filter(x => x.date !== today).concat([entry]).sort((a, b) => a.date.localeCompare(b.date)); store.state.fx = { latest: entry, history: hist }; store.emit({ type: 'fx' }); if (store.state.session) MSO.rerender(); } catch (e) { /* offline or blocked: keep stored rates */ }
   };
   function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.append(s); }); }
 
@@ -211,7 +216,7 @@
     const { data: member, error } = await sb.rpc('mso_my_membership');
     if (error) { renderAuth('Could not load your membership: ' + error.message); return; }
     if (!member || !member.role) { renderPending(session.user.email); return; }
-    await store.init(MSO.SupabaseAdapter(sb));
+    await store.init(MSO.SupabaseAdapter(sb)); MSO.refreshLiveFx();
     if (!store.state.settings) { store.state.settings = JSON.parse(JSON.stringify(window.DEMO_DATA.settings)); store.state.settings.studio.name = 'Your studio'; }
     setSession({ personId: member.person_id, role: member.role, email: session.user.email, name: member.display_name || session.user.email, source: 'supabase' });
     await MSO.gmail.init();

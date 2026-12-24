@@ -17,3 +17,7 @@ migrations_dir = "migrations"
 [vars]
 # Comma-separated origins allowed to call the API from another host (e.g. the Vercel site). Leave empty for same-origin only.
 ALLOWED_ORIGINS = ""
+
+[triggers]
+# Daily exchange rates at 04:15 UTC (07:15 Cairo / 08:15 Riyadh); the API also fetches lazily if a day is missing.
+crons = ["15 4 * * *"]

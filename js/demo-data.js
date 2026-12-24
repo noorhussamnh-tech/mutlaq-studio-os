@@ -19,10 +19,10 @@
     studio: {
       name: 'Mutlaq Creative Studio', nameAr: 'استوديو مطلق الإبداعي',
       legalName: 'Mutlaq Creative Studio LLC', address: 'Al Olaya, Riyadh 12213, Saudi Arabia',
-      taxId: '3101-DEMO-00017', vatRate: 15, currency: 'SAR', invoicePrefix: 'MCS',
+      taxId: '3101-DEMO-00017', vatRate: 15, currency: 'USD', invoicePrefix: 'MCS',
       email: 'studio@example.com', phone: '+966 11 000 0000', paymentTerms: 30
     },
-    fx: { SAR: 1, AED: 1.021, EGP: 0.0775, USD: 3.75, KWD: 12.2 },
+    fx: { USD: 1, SAR: 0.2667, AED: 0.2723, EGP: 0.0207, KWD: 3.26 },
     workweek: { days: [0, 1, 2, 3, 4], hoursPerDay: 8 },
     holidays: [{ date: '2027-02-22', name: 'Founding Day' }, { date: '2027-03-20', name: 'Eid al-Fitr' }],
     stages: ['New Request', 'Brief Received', 'Scope Confirmed', 'Assigned', 'In Progress', 'Internal Review', 'Client Review', 'Revisions', 'Approved', 'Delivered', 'Closed'],
@@ -249,5 +249,9 @@
     { id: 'er1', projectId: 'pr-mcs-012', by: 'p-khalid', requestedDeadline: day(4), reason: 'Printer dieline arrives Thursday; need two days after.', at: day(-2) + 'T10:00', status: 'pending' }
   ];
 
-  window.DEMO_DATA = { meta: { label: 'Demo data', generatedFor: iso(TODAY) }, settings, people, brands, projects, timeEntries, submissions, invoices, expenses, transactions, activity, extensionRequests };
+  // Synthetic daily FX history (units per 1 USD) so the demo behaves like the live feed.
+  const fxHistory = []; for (let d = 400; d >= 0; d--) { const dt = new Date(TODAY); dt.setDate(dt.getDate() - d); const iso = dt.toISOString().slice(0, 10); const w = Math.sin(d / 23) * 0.6 + Math.sin(d / 61) * 0.9; fxHistory.push({ date: iso, source: 'demo', rates: { USD: 1, SAR: 3.75, AED: 3.6725, EGP: +(50.2 + w + d * 0.004).toFixed(3), KWD: +(0.3075 + Math.sin(d / 40) * 0.0012).toFixed(5), EUR: +(0.92 + Math.sin(d / 33) * 0.02).toFixed(4), GBP: +(0.79 + Math.sin(d / 29) * 0.015).toFixed(4) } }); }
+  const fx = { latest: fxHistory[fxHistory.length - 1], history: fxHistory };
+
+  window.DEMO_DATA = { fx, meta: { label: 'Demo data', generatedFor: iso(TODAY) }, settings, people, brands, projects, timeEntries, submissions, invoices, expenses, transactions, activity, extensionRequests };
 })();
