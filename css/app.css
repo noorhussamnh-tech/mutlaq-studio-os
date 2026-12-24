@@ -338,3 +338,5 @@ body::after{width:52vmax;height:52vmax;bottom:-26vmax;inset-inline-start:-18vmax
 .auth .panel{background:transparent}
 /* slightly smaller text inside the filter controls */
 .filterbar select,.filterbar input{font-size:14px;height:38px}.filterbar .tiny{font-size:13.5px}.filterbar .chip{font-size:13px;height:34px}
+:root:not([data-theme="dark"]) body::before{opacity:.8;background:radial-gradient(circle,color-mix(in oklab,var(--accent) 48%,transparent),transparent 62%)}
+:root:not([data-theme="dark"]) body::after{opacity:.7;background:radial-gradient(circle,color-mix(in oklab,#7FE0E6 55%,transparent),transparent 62%)}
