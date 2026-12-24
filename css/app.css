@@ -281,3 +281,31 @@ h1,h2,.auth .art h1{font-family:var(--font-head)} html[lang="ar"] h1,html[lang="
 .filterbar{padding:8px 12px;border:1px solid var(--rule);border-radius:var(--r);background:var(--surface);gap:8px}.filterbar select,.filterbar input{font-size:12.5px}
 
 html[lang="ar"] h3,html[lang="ar"] .tile .k{font-family:var(--font-head-ar)} .tile.hero .k{color:inherit}
+
+/* ===== modern pass: softer surfaces, calmer borders, bigger type in controls ===== */
+:root{--r:16px;--r-sm:10px;--r-lg:22px;--shadow:0 1px 2px rgba(0,28,32,.04),0 10px 30px -18px rgba(0,28,32,.18)}
+.card{border-color:color-mix(in oklab,var(--rule) 70%,transparent);padding:20px 22px;box-shadow:var(--shadow)}
+.card .card,.q .card{box-shadow:none;background:color-mix(in oklab,var(--surface) 70%,var(--bg))}
+.tile{border:0;background:color-mix(in oklab,var(--surface) 80%,var(--bg));border-radius:14px;padding:16px 16px 14px;box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--rule) 60%,transparent)}
+.tile .v{font-size:27px;letter-spacing:-.035em}.tile.hero{background:var(--ink);box-shadow:none}
+.tiles{gap:12px}
+.rail{border-inline-end:0;background:color-mix(in oklab,var(--surface) 55%,var(--bg))}
+.nav a{border-radius:11px;padding:9px 11px}.nav a.active{box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--accent) 25%,transparent)}
+.topbar{border-bottom-color:color-mix(in oklab,var(--rule) 60%,transparent)}
+.btn{border-radius:11px;height:36px;border-color:color-mix(in oklab,var(--rule-firm) 80%,transparent)}.btn.sm{height:32px;border-radius:10px}.btn.primary{box-shadow:0 6px 16px -8px color-mix(in oklab,var(--ink) 60%,transparent)}.btn.primary:hover{transform:translateY(-1px)}
+.input,select.input{border-radius:11px;height:38px;background:color-mix(in oklab,var(--surface) 70%,var(--bg))}.input:focus{box-shadow:0 0 0 4px var(--accent-soft);border-color:var(--accent)}
+.pill{padding:3px 10px;font-size:11px}
+.tablewrap{border-radius:14px}.tablewrap th{font-size:10.5px;letter-spacing:.08em;color:var(--ink-faint);background:transparent;border-bottom:1px solid var(--rule)}.tablewrap td{border-bottom:1px solid color-mix(in oklab,var(--rule) 60%,transparent)}
+.alert{border-color:color-mix(in oklab,var(--rule) 70%,transparent);border-radius:14px}
+.filterbar{padding:10px 14px;border-radius:14px;gap:10px;border-color:color-mix(in oklab,var(--rule) 70%,transparent)}
+.filterbar select,.filterbar input{font-family:var(--font-head);font-weight:700;font-size:16px;height:40px;padding-inline:12px;color:var(--ink);letter-spacing:-.01em}
+.filterbar .tiny{font-family:var(--font-head);font-size:15px;font-weight:700;color:var(--ink-soft)}.filterbar .chip{font-family:var(--font-head);font-weight:700;font-size:14px;height:36px;padding:0 14px}
+/* charts: quiet axes, no grid, soft areas */
+.chart.smooth .ax{font-size:11px;fill:var(--ink-faint);font-family:var(--font)} .chart.smooth .ax.quiet{fill:var(--ink-faint);font-family:var(--mono);font-size:10.5px}
+.chart.smooth .baseline{stroke:var(--rule-firm);stroke-width:1} .chart.smooth .endlabel{font-size:11.5px;font-weight:700;font-family:var(--font)}
+.chart.smooth .xline{stroke:var(--ink-faint);stroke-width:1;stroke-dasharray:3 3} .chart.smooth .hit{cursor:crosshair}
+.ctip{position:absolute;pointer-events:none;opacity:0;transition:opacity .12s;background:var(--ink);color:var(--bg);border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.5;transform:translate(-50%,0);white-space:nowrap;box-shadow:var(--shadow-lg);z-index:3}
+.ctip b{font-weight:700}.ctip div{display:flex;align-items:center;gap:6px}.ctip .sw{width:9px;height:9px;border-radius:3px;display:inline-block}
+.tile .spark{color:var(--accent);opacity:.9;width:80px;height:26px}.tile.hero .spark{color:#7FE0E6}
+.hbars .hb{border-radius:999px}.hbars .ht{border-radius:999px;background:color-mix(in oklab,var(--sunk) 80%,transparent)}
+.prog{border-radius:999px}.segbar{border-radius:999px;height:12px}

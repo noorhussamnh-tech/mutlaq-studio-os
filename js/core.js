@@ -445,26 +445,64 @@
     const legend = legendNames.length > 1 ? `<div class="legend">${legendNames.map((nm, k) => `<span><i class="sw" style="background:${k < series ? SER[k % 3] : 'var(--ink)'}"></i>${esc(nm)}</span>`).join('')}</div>` : '';
     return `<div class="chartwrap">${s}${legend}</div>`;
   };
-  // Multi-line chart. series: [{name, values}], labels
+  // Smooth area/line chart for anything over time. series: [{name, values, color, dashed}], labels. No gridlines; baseline, three quiet y labels, direct end labels, crosshair tooltip.
+  C.smoothPath = function (pts) { // monotone cubic: no overshoot between points
+    const n = pts.length; if (n < 2) return pts.length ? `M${pts[0][0]},${pts[0][1]}` : '';
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]); const d = [], m = [];
+    for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / ((xs[i + 1] - xs[i]) || 1));
+    m[0] = d[0]; m[n - 1] = d[n - 2]; for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+    for (let i = 0; i < n - 1; i++) { if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; } else { const a = m[i] / d[i], b = m[i + 1] / d[i]; const h = Math.hypot(a, b); if (h > 3) { m[i] = 3 * a / h * d[i]; m[i + 1] = 3 * b / h * d[i]; } } }
+    let path = `M${xs[0]},${ys[0]}`; for (let i = 0; i < n - 1; i++) { const dx = (xs[i + 1] - xs[i]) / 3; path += ` C${xs[i] + dx},${ys[i] + m[i] * dx} ${xs[i + 1] - dx},${ys[i + 1] - m[i + 1] * dx} ${xs[i + 1]},${ys[i + 1]}`; } return path;
+  };
+  let chartSeq = 0;
   C.lines = function (opts) {
     const { labels, series, height = 220, fmtV = v => fmt.money(v, null, { compact: true }), area = true } = opts;
-    const W = 720, H = height, padL = 54, padR = 16, padT = 14, padB = 30; const n = labels.length;
-    const all = series.flatMap(s => s.values); const maxV = niceMax(Math.max(...all)); const minV = Math.min(0, ...all);
+    const W = 720, H = height, padL = 8, padR = 92, padT = 18, padB = 28; const n = labels.length; const id = 'ch' + (++chartSeq);
+    const all = series.flatMap(sr => sr.values); const maxV = niceMax(Math.max(...all, 0) * 1.08); const minV = Math.min(0, ...all);
     const x = i => padL + (W - padL - padR) * (n > 1 ? i / (n - 1) : 0.5); const y = v => padT + (H - padT - padB) * (1 - (v - minV) / (maxV - minV || 1));
-    let s = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${esc(opts.label || 'chart')}">`;
-    for (let i = 0; i <= 4; i++) { const v = minV + (maxV - minV) * i / 4; s += `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${padL - 8}" y="${y(v) + 4}" text-anchor="end" class="ax">${esc(fmtV(v))}</text>`; }
-    series.forEach((sr, k) => { const col = sr.color || SER[k % 3]; const pts = sr.values.map((v, i) => `${x(i)},${y(v)}`); if (area && series.length === 1) s += `<path d="M${pts.join(' L')} L${x(n - 1)},${y(minV)} L${x(0)},${y(minV)}Z" fill="${col}" opacity=".12"/>`; s += `<polyline points="${pts.join(' ')}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-dasharray="${sr.dashed ? '5 4' : ''}"/>`; const last = sr.values.length - 1; s += `<circle cx="${x(last)}" cy="${y(sr.values[last])}" r="4" fill="${col}"/>`; sr.values.forEach((v, i) => { s += `<circle cx="${x(i)}" cy="${y(v)}" r="9" fill="transparent"><title>${esc(labels[i])} · ${esc(sr.name)} ${esc(fmtV(v))}</title></circle>`; }); });
-    labels.forEach((l, i) => { if (n <= 14 || i % 2 === 0) s += `<text x="${x(i)}" y="${H - 10}" text-anchor="middle" class="ax">${esc(l)}</text>`; });
+    let s = `<svg viewBox="0 0 ${W} ${H}" class="chart smooth" role="img" aria-label="${esc(opts.label || 'chart')}"><defs>`;
+    series.forEach((sr, k) => { const col = sr.color || SER[k % 3]; s += `<linearGradient id="${id}g${k}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient>`; });
+    s += '</defs>';
+    // quiet y labels (no lines) and a baseline
+    [0, 0.5, 1].forEach(t => { const v = minV + (maxV - minV) * t; s += `<text x="${W - padR + 10}" y="${y(v) + 4}" class="ax quiet">${esc(fmtV(v))}</text>`; });
+    s += `<line x1="${padL}" x2="${W - padR}" y1="${y(0)}" y2="${y(0)}" class="baseline"/>`;
+    series.forEach((sr, k) => { const col = sr.color || SER[k % 3]; const pts = sr.values.map((v, i) => [x(i), y(v)]); const path = C.smoothPath(pts);
+      if (area && k === 0) s += `<path d="${path} L${x(n - 1)},${y(Math.max(0, minV))} L${x(0)},${y(Math.max(0, minV))}Z" fill="url(#${id}g${k})"/>`;
+      s += `<path d="${path}" fill="none" stroke="${col}" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"${sr.dashed ? ' stroke-dasharray="6 5"' : ''}/>`;
+      const last = pts[pts.length - 1]; s += `<circle cx="${last[0]}" cy="${last[1]}" r="3.5" fill="${col}"/>`; });
+    // direct end labels, nudged apart
+    const ends = series.map((sr, k) => ({ k, yv: y(sr.values[sr.values.length - 1]), name: sr.name, col: sr.color || SER[k % 3] })).sort((a, b) => a.yv - b.yv);
+    for (let i = 1; i < ends.length; i++) if (ends[i].yv - ends[i - 1].yv < 14) ends[i].yv = ends[i - 1].yv + 14;
+    ends.forEach(e => { s += `<text x="${W - padR + 10}" y="${e.yv + 4}" class="endlabel" fill="${e.col}">${esc(e.name)}</text>`; });
+    labels.forEach((l, i) => { if (n <= 8 || i % Math.ceil(n / 8) === 0 || i === n - 1) s += `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}" class="ax">${esc(l)}</text>`; });
+    // crosshair + hover markers
+    s += `<g class="xh" style="opacity:0"><line class="xline" y1="${padT}" y2="${H - padB}" x1="0" x2="0"/>${series.map((sr, k) => `<circle class="xm" data-k="${k}" r="5" fill="var(--surface)" stroke="${sr.color || SER[k % 3]}" stroke-width="2.5"/>`).join('')}</g>`;
+    s += `<rect class="hit" x="${padL}" y="0" width="${W - padL - padR}" height="${H}" fill="transparent"/>`;
     s += '</svg>';
+    const data = { labels, series: series.map((sr, k) => ({ name: sr.name, values: sr.values, color: sr.color || SER[k % 3] })), geom: { padL, padR, W, H, padT, padB, maxV, minV } };
     const legend = series.length > 1 ? `<div class="legend">${series.map((sr, k) => `<span><i class="sw" style="background:${sr.color || SER[k % 3]}"></i>${esc(sr.name)}</span>`).join('')}</div>` : '';
-    return `<div class="chartwrap">${s}${legend}</div>`;
+    return `<div class="chartwrap interactive" data-chart='${esc(JSON.stringify(data)).replace(/'/g, '&#39;')}' data-fmt="${opts.fmtKind || (fmtV === undefined ? 'money' : '')}">${s}${legend}</div>`;
   };
+  // Hover behaviour for every interactive chart on the page (event delegation; charts are plain HTML strings).
+  document.addEventListener('mousemove', e => {
+    const wrap = e.target.closest && e.target.closest('.chartwrap.interactive'); document.querySelectorAll('.chartwrap.interactive.hover').forEach(w => { if (w !== wrap) { w.classList.remove('hover'); const g = w.querySelector('.xh'); if (g) g.style.opacity = 0; const t = w.querySelector('.ctip'); if (t) t.style.opacity = 0; } });
+    if (!wrap) return; let data; try { data = JSON.parse(wrap.dataset.chart); } catch (err) { return; }
+    const svg = wrap.querySelector('svg'); const r = svg.getBoundingClientRect(); const { padL, padR, W, H, padT, padB, maxV, minV } = data.geom; const n = data.labels.length;
+    const px = (e.clientX - r.left) / r.width * W; if (px < padL - 10 || px > W - padR + 10) return;
+    const i = Math.max(0, Math.min(n - 1, Math.round((px - padL) / ((W - padL - padR) / Math.max(1, n - 1)))));
+    const x = padL + (W - padL - padR) * (n > 1 ? i / (n - 1) : 0.5); const y = v => padT + (H - padT - padB) * (1 - (v - minV) / (maxV - minV || 1));
+    wrap.classList.add('hover'); const g = svg.querySelector('.xh'); g.style.opacity = 1; g.querySelector('.xline').setAttribute('x1', x); g.querySelector('.xline').setAttribute('x2', x);
+    g.querySelectorAll('.xm').forEach(c => { const k = +c.dataset.k; c.setAttribute('cx', x); c.setAttribute('cy', y(data.series[k].values[i])); });
+    const fmtKind = wrap.dataset.fmt; const fv = v => fmtKind === 'hours' ? fmt.num(v, 1) + ' h' : fmtKind === 'num' ? fmt.num(v) : fmt.money(v, null, { compact: true });
+    const tip = C.tooltip(wrap); tip.show(x / W * r.width, 8, `<b>${esc(data.labels[i])}</b>${data.series.map(sr => `<div><i class="sw" style="background:${sr.color}"></i>${esc(sr.name)} <b>${esc(fv(sr.values[i]))}</b></div>`).join('')}`);
+  });
+  document.addEventListener('mouseleave', e => { if (e.target && e.target.classList && e.target.classList.contains('chartwrap')) { e.target.classList.remove('hover'); const g = e.target.querySelector('.xh'); if (g) g.style.opacity = 0; const t = e.target.querySelector('.ctip'); if (t) t.style.opacity = 0; } }, true);
   // Horizontal ranked bars: rows [{label, value, sub, color, pct}]
   C.hbars = function (rows, opts = {}) {
     const max = opts.max || Math.max(...rows.map(r => Math.abs(r.value)), 1); const f = opts.fmtV || (v => fmt.money(v, null, { compact: true }));
     return `<div class="hbars">${rows.map((r, i) => `<div class="hrow"${r.href ? ` data-href="${esc(r.href)}"` : ''}><div class="hl" title="${esc(r.label)}">${esc(r.label)}</div><div class="ht">${r.cap != null ? `<span class="hcap" style="width:${Math.min(100, r.cap / max * 100)}%"></span>` : ''}<span class="hb${r.over ? ' over' : ''}" style="width:${Math.min(100, Math.abs(r.value) / max * 100)}%;background:${r.color || 'var(--s1)'}"></span></div><div class="hv"><b>${esc(f(r.value))}</b>${r.sub ? `<span class="sub">${esc(r.sub)}</span>` : ''}</div></div>`).join('')}</div>`;
   };
-  C.spark = function (values, opts = {}) { const W = 120, H = 32; const max = Math.max(...values, 1), min = Math.min(...values, 0); const x = i => (W / Math.max(1, values.length - 1)) * i; const y = v => H - 3 - (H - 6) * (v - min) / (max - min || 1); const pts = values.map((v, i) => `${x(i)},${y(v)}`).join(' '); return `<svg viewBox="0 0 ${W} ${H}" class="spark" preserveAspectRatio="none"><path d="M${pts.replace(/ /g, ' L')} L${W},${H} L0,${H}Z" fill="${opts.color || 'var(--s1)'}" opacity=".15"/><polyline points="${pts}" fill="none" stroke="${opts.color || 'var(--s1)'}" stroke-width="2"/><circle cx="${x(values.length - 1)}" cy="${y(values[values.length - 1])}" r="3" fill="${opts.color || 'var(--s1)'}"/></svg>`; };
+  C.spark = function (values, opts = {}) { const W = 120, H = 32; const max = Math.max(...values, 1), min = Math.min(...values, 0); const x = i => (W / Math.max(1, values.length - 1)) * i; const y = v => H - 3 - (H - 6) * (v - min) / (max - min || 1); const pts = values.map((v, i) => [x(i), y(v)]); const d = C.smoothPath(pts); return `<svg viewBox="0 0 ${W} ${H}" class="spark" preserveAspectRatio="none"><path d="${d} L${W},${H} L0,${H}Z" fill="currentColor" opacity=".12"/><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`; };
   // Segmented part-to-whole bar
   C.segments = function (parts) { const total = parts.reduce((a, p) => a + p.value, 0) || 1; return `<div class="segbar">${parts.map((p, i) => `<span style="width:${p.value / total * 100}%;background:${p.color || SER[i % 3]}" title="${esc(p.label)} ${esc(fmt.pct(p.value / total * 100))}"></span>`).join('')}</div><div class="legend">${parts.map((p, i) => `<span><i class="sw" style="background:${p.color || SER[i % 3]}"></i>${esc(p.label)} <b>${esc(fmt.pct(p.value / total * 100))}</b></span>`).join('')}</div>`; };
   // Heat cell class for 0..1+ ratio (sequential, one hue)

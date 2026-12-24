@@ -11,7 +11,7 @@
   const pct = (a, b) => b ? a / b * 100 : 0;
 
   // Filters live for the session; period defaults to the last 12 months.
-  const F = MSO.overviewFilters = MSO.overviewFilters || { period: '12m', month: MSO.today().slice(0, 7), quarter: '', region: '', brandId: '', billing: '' };
+  const F = MSO.overviewFilters = MSO.overviewFilters || { period: 'month', month: MSO.today().slice(0, 7), quarter: '', region: '', brandId: '', billing: '' };
   const quarterOf = key => { const [y, m] = key.split('-').map(Number); return y + '-Q' + Math.ceil(m / 3); };
   function periodRange() {
     const today = MSO.today(); const tk = today.slice(0, 7); const y = +today.slice(0, 4);
@@ -28,7 +28,7 @@
     if (F.period === 'quarter') { const qs = []; const tk = MSO.today().slice(0, 7); let [y, q] = quarterOf(tk).split('-Q').map(Number); for (let i = 0; i < 8; i++) { qs.push({ v: y + '-Q' + q, l: 'Q' + q + ' ' + y }); q--; if (q === 0) { q = 4; y--; } } if (!F.quarter) F.quarter = qs[0].v; bar.append(sel('quarter', qs, '')); }
     const regions = [...new Set(store.list('projects').map(p => p.market).concat(store.list('brands').flatMap(b => b.markets || [])))].filter(Boolean).sort();
     bar.append(sel('region', regions.map(r => ({ v: r, l: r })), 'All regions'), sel('brandId', store.list('brands').map(b => ({ v: b.id, l: b.name })), 'All brands'), sel('billing', [{ v: 'in_progress', l: 'In progress' }, { v: 'ready_to_bill', l: 'Ready to bill' }, { v: 'billed', l: 'Billed' }, { v: 'collected', l: 'Collected' }], 'Any billing status'));
-    if (F.region || F.brandId || F.billing || F.period !== '12m') bar.append(h('button', { class: 'chip', text: 'Reset', onclick: () => { Object.assign(F, { period: '12m', region: '', brandId: '', billing: '', quarter: '' }); MSO.rerender(); } }));
+    if (F.region || F.brandId || F.billing || F.period !== 'month' || F.month !== MSO.today().slice(0, 7)) bar.append(h('button', { class: 'chip', text: 'Reset', onclick: () => { Object.assign(F, { period: 'month', month: MSO.today().slice(0, 7), region: '', brandId: '', billing: '', quarter: '' }); MSO.rerender(); } }));
     return bar;
   }
   const scopeLabel = () => { const parts = []; if (F.region) parts.push(F.region); if (F.brandId) parts.push(E.brand(F.brandId)?.name || ''); if (F.billing) parts.push({ in_progress: 'in progress', ready_to_bill: 'ready to bill', billed: 'billed', collected: 'collected' }[F.billing]); return parts.length ? ' · ' + parts.join(' · ') : ''; };
@@ -42,6 +42,7 @@
     const globalAlerts = E.alerts();
     const cur = E.withScope({ brandId: F.brandId, region: F.region }, () => ({ bill: E.billing(), ag: E.aging(), cash: E.summary().cash, avgCollect: E.avgCollectionPeriod() }));
     if (F.billing) { cur.bill.ready = cur.bill.ready.filter(x => x.state === F.billing); }
+    const trendMonths = E.monthsBetween(E.monthsBetween('2000-01', pr.toKey).slice(-12)[0], pr.toKey); const trend = E.withScope({ fromKey: trendMonths[0], toKey: pr.toKey, brandId: F.brandId, region: F.region }, () => E.monthlySeriesFor(trendMonths));
     E.withScope(scope, () => {
     const s = E.summary(); const months = E.monthsBetween(pr.fromKey, pr.toKey); const ms = E.monthlySeriesFor(months); const ytd = MSO.today().slice(0, 4); const plabel = pr.label + scopeLabel();
 
@@ -80,7 +81,8 @@
       const costCard = U.card('Cost by group · ' + plabel, h('div', { html: C.hbars(cg.groups.map(x => ({ label: x.group, value: x.value, sub: fmt.pct(x.share), color: 'var(--s2)' })), { max: Math.max(1, ...cg.groups.map(x => x.value)) }) }), h('span', { class: 'muted small', text: 'Total ' + money(cg.total) })); costCard.append(h('p', { class: 'note', text: 'Salaries, third-party suppliers (freelancers, production), tax, and general & administrative. Categories map to groups automatically; override in Settings → Finance.' }));
       costCard.append(h('button', { class: 'btn sm ghost', text: 'Open expenses', onclick: () => MSO.go('finance-expenses') })); g.append(costCard);
       body.append(g);
-      if (months.length > 1) body.append(U.card('Revenue, cost and profit by month · ' + base, C.bars({ data: ms.map(m => ({ label: fmt.month(m.month), values: [m.revenue, m.expenses] })), names: ['Revenue', 'Cost', 'Profit'], line: ms.map(m => m.profit), height: 220, label: 'Monthly revenue, cost and profit' })));
+      const tms = months.length > 1 ? ms : trend;
+      body.append(U.card((months.length > 1 ? 'Revenue, cost and profit by month · ' : 'Trend to ' + pr.label + ' · ') + base, C.lines({ labels: tms.map(m => fmt.month(m.month)), series: [{ name: 'Revenue', values: tms.map(m => m.revenue) }, { name: 'Cost', values: tms.map(m => m.expenses) }, { name: 'Profit', values: tms.map(m => m.profit) }], height: 240, label: 'Monthly revenue, cost and profit' })));
       page.append(question('How healthy are our financials?', rag, answer, body, { label: 'Open BI', run: () => MSO.go('bi') }));
       }
     }
@@ -127,7 +129,7 @@
       const body = h('div', { class: 'stack' });
       body.append(h('div', { class: 'tiles' }, U.tile({ k: 'Utilisation', v: fmt.pct(s.utilization), n: 'Logged vs available, this week', cls: s.utilization > 90 ? 'warn' : '' }), U.tile({ k: 'Committed load', v: fmt.pct(loadPct), n: fmt.num(alloc) + ' of ' + fmt.num(avail) + ' h this week', cls: loadPct > 100 ? 'bad' : '' }), U.tile({ k: 'Overallocated', v: String(over.length), n: near.length + ' near the limit', cls: over.length ? 'pink' : 'good' }), U.tile({ k: 'Freelance share', v: fmt.pct(flShare), n: 'Of hours logged in the last 4 weeks' }), U.tile({ k: 'On leave this week', v: String(cap.filter(c => c.days.some(d => d.onLeave && d.isWork)).length), n: 'People with at least one day off' })));
       body.append(U.card('Capacity vs committed workload · this week', C.hbars(cap.sort((a, b) => b.load - a.load).map(c => ({ label: c.person.name.split(' ')[0] + (c.person.role === 'freelancer' ? ' (freelance)' : ''), value: c.allocated, cap: c.available, over: c.load > 115, sub: fmt.pct(c.load) + ' of ' + fmt.num(c.available) + ' h' })), { fmtV: v => fmt.num(v) + ' h', max: Math.max(1, ...cap.map(c => Math.max(c.available, c.allocated))) }), h('p', { class: 'note', text: 'Hours are a planning signal, never a performance score. Sustained weeks above 90% are a burnout risk.' })));
-      page.append(question('Is the team sustainable?', rag, answer + (F.period !== '12m' || F.brandId || F.region ? ' (always this week; brand and region filters narrow the projects counted.)' : ''), body, { label: 'Open resources', run: () => MSO.go('resources') }));
+      page.append(question('Is the team sustainable?', rag, answer + (F.brandId || F.region ? ' (always this week; brand and region filters narrow the projects counted.)' : ''), body, { label: 'Open resources', run: () => MSO.go('resources') }));
     }
 
     /* ---------- Attention + activity ---------- */
