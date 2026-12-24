@@ -340,3 +340,13 @@ body::after{width:52vmax;height:52vmax;bottom:-26vmax;inset-inline-start:-18vmax
 .filterbar select,.filterbar input{font-size:14px;height:38px}.filterbar .tiny{font-size:13.5px}.filterbar .chip{font-size:13px;height:34px}
 :root:not([data-theme="dark"]) body::before{opacity:.8;background:radial-gradient(circle,color-mix(in oklab,var(--accent) 48%,transparent),transparent 62%)}
 :root:not([data-theme="dark"]) body::after{opacity:.7;background:radial-gradient(circle,color-mix(in oklab,#7FE0E6 55%,transparent),transparent 62%)}
+
+/* ===== gradient in motion: the colour field itself sweeps across the page, the glows travel the full width ===== */
+body{background:linear-gradient(115deg,var(--bg) 0%,color-mix(in oklab,var(--bg) 86%,var(--accent)) 28%,var(--bg) 50%,color-mix(in oklab,var(--bg) 84%,var(--teal,#0E7C87)) 74%,var(--bg) 100%);background-size:320% 320%;background-attachment:fixed;animation:sweep 26s ease-in-out infinite alternate}
+@keyframes sweep{0%{background-position:0% 0%}50%{background-position:60% 100%}100%{background-position:100% 20%}}
+body::before{top:-20vmax;inset-inline-end:auto;left:-20vmax;animation:travel-a 38s ease-in-out infinite alternate}
+body::after{bottom:-20vmax;inset-inline-start:auto;right:-16vmax;animation:travel-b 46s ease-in-out infinite alternate}
+@keyframes travel-a{0%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(70vw,18vh,0) scale(1.2)}100%{transform:translate3d(110vw,0,0) scale(.95)}}
+@keyframes travel-b{0%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(-70vw,-22vh,0) scale(1.15)}100%{transform:translate3d(-115vw,-6vh,0) scale(1.05)}}
+html[dir="rtl"] body::before{animation-name:travel-b}html[dir="rtl"] body::after{animation-name:travel-a}
+@media (prefers-reduced-motion:reduce){body{animation:none}}
