@@ -1,4 +1,4 @@
-/* Mutlaq Studio Absolute Wizzard — Cloudflare Worker backend.
+/* Mutlaq Studio Absolute Wizard — Cloudflare Worker backend.
    Serves the static site (Workers Static Assets) and a small JSON API on /api/* backed by D1.
    Email + password login (PBKDF2-SHA256), server-side sessions, role checks on every read and write.
    Roles: ceo | pm | accountant | designer. Designers never receive finance records. */

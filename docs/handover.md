@@ -1,6 +1,6 @@
 # Handover: what the studio owner configures herself
 
-Mutlaq Studio Absolute Wizzard was built and deployed by a contractor who holds **no** credentials to the studio's data. Everything below is done by the owner (Raghda) or her accountant in accounts they control. Nothing here is ever shared with the builder.
+Mutlaq Studio Absolute Wizard was built and deployed by a contractor who holds **no** credentials to the studio's data. Everything below is done by the owner (Raghda) or her accountant in accounts they control. Nothing here is ever shared with the builder.
 
 ## Already in place (no secrets involved)
 - Cloudflare Worker + D1 database, deployed from the GitHub repository on every push.

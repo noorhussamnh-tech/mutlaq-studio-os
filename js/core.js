@@ -1,4 +1,4 @@
-/* Mutlaq Studio Absolute Wizzard — core runtime: i18n, formatting, DOM helpers, store + adapters,
+/* Mutlaq Studio Absolute Wizard — core runtime: i18n, formatting, DOM helpers, store + adapters,
    business engine (risk, capacity, finance, alerts) and SVG charts. Plain ES2020, no build step. */
 (function () {
   'use strict';
@@ -7,7 +7,7 @@
   /* ---------- i18n ---------- */
   const DICT = {
     en: {
-      app: 'Mutlaq Studio Absolute Wizzard', tagline: 'Creative Operations & BI', demo: 'Demo data', search: 'Search projects, brands, invoices…', quick: 'Quick create',
+      app: 'Mutlaq Studio Absolute Wizard', tagline: 'Creative Operations & BI', demo: 'Demo data', search: 'Search projects, brands, invoices…', quick: 'Quick create',
       approve: 'Approve', reject: 'Reject', request_changes: 'Request changes', compare: 'Compare', comment: 'Comment', internal: 'Internal', client: 'Client', weekly: 'Weekly', monthly: 'Monthly', invoices: 'Invoices', receivables: 'Receivables', expenses: 'Expenses', cashflow: 'Cash flow', transactions: 'Transactions', record_payment: 'Record payment', send_reminder: 'Send reminder', payment_history: 'Payment history', nav_overview: 'Studio Overview', nav_pipeline: 'Project Pipeline', nav_workspace: 'My Workspace', nav_review: 'Creative Review', nav_brands: 'Brands & Markets', nav_resources: 'Resource Planning', nav_calendar: 'Calendar', nav_finance: 'Finance', nav_bi: 'Business Intelligence', nav_integrations: 'Integrations', nav_settings: 'Settings',
       role_ceo: 'CEO / Studio Director', role_pm: 'Project Manager', role_accountant: 'Accountant', role_designer: 'Designer', role_freelancer: 'Freelancer',
       attention: 'Management attention', why: 'Why', action: 'Suggested action', all_clear: 'Nothing needs attention right now.',

@@ -1,4 +1,4 @@
-# Mutlaq Studio Absolute Wizzard
+# Mutlaq Studio Absolute Wizard
 
 **Creative Operations & Business Intelligence Platform**
 *Design. Impress. Measure impact.*

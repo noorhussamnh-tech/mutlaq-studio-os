@@ -1,4 +1,4 @@
--- Mutlaq Studio Absolute Wizzard — D1 schema
+-- Mutlaq Studio Absolute Wizard — D1 schema
 create table if not exists users (
   id text primary key,
   email text not null unique,
