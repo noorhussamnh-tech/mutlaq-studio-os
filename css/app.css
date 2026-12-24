@@ -9,16 +9,10 @@
   --pink:#E6009D; --pink-soft:rgba(230,0,157,.10); --lime-ink:#10182F; --lime-soft:rgba(197,245,66,.35);
   --good:#1B8A4A; --good-bg:#E6F6EC; --warn:#9A6B00; --warn-bg:#FFF4D6; --bad:#C62839; --bad-bg:#FDE8EA; --info:#345CFF; --info-bg:#E8EFFF;
   --s1:#345CFF; --s2:#E6009D; --s3:#5F8A00; --grid:#E9ECF3;
-  --font:"Manrope",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"Inter",ui-sans-serif,system-ui,sans-serif;
+  --font:"Manrope",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; --font-head:var(--font); --font-head-ar:"IBM Plex Sans Arabic",var(--font); --mono:"Inter",ui-sans-serif,system-ui,sans-serif;
   --r:12px; --r-sm:8px; --r-lg:16px; --shadow:0 1px 2px rgba(16,24,47,.05),0 8px 24px -12px rgba(16,24,47,.12); --shadow-lg:0 24px 60px -20px rgba(16,24,47,.35);
   --rail:248px; --rail-min:68px; --top:56px; color-scheme:light;
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  color-scheme:dark; --bg:#0C1226; --surface:#141B33; --sunk:#1A2240; --sunk2:#212A4C; --ink:#F1F4FB; --ink-soft:#A6AFC6; --ink-faint:#6F7A97; --rule:#232C4B; --rule-firm:#2F3A5E;
-  --accent:#6E8BFF; --accent-ink:#0C1226; --accent-soft:rgba(110,139,255,.14); --accent-quiet:rgba(110,139,255,.24); --pink:#FF4DBD; --pink-soft:rgba(255,77,189,.14); --lime-soft:rgba(197,245,66,.18);
-  --good:#4FD08A; --good-bg:#153523; --warn:#F2C14E; --warn-bg:#3A2F10; --bad:#FF6B7A; --bad-bg:#44181E; --info:#8EA6FF; --info-bg:#1A2550;
-  --s1:#6E8BFF; --s2:#F24FB8; --s3:#8FBA20; --grid:#1F2846; --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px -12px rgba(0,0,0,.5);
-}}
 :root[data-theme="dark"]{
   color-scheme:dark; --bg:#0C1226; --surface:#141B33; --sunk:#1A2240; --sunk2:#212A4C; --ink:#F1F4FB; --ink-soft:#A6AFC6; --ink-faint:#6F7A97; --rule:#232C4B; --rule-firm:#2F3A5E;
   --accent:#6E8BFF; --accent-ink:#0C1226; --accent-soft:rgba(110,139,255,.14); --accent-quiet:rgba(110,139,255,.24); --pink:#FF4DBD; --pink-soft:rgba(255,77,189,.14); --lime-soft:rgba(197,245,66,.18);
@@ -270,3 +264,13 @@ td.r,th.r{text-align:end} td.nowrap{white-space:nowrap} tfoot td{font-weight:700
 @media(max-width:900px){.vbody{grid-template-columns:1fr}.vside{border-inline-start:0;border-top:1px solid var(--rule);max-height:45%}}
 .cal .ev.late,.ev.late{background:var(--bad-bg);color:var(--bad)}.ev.invoice{background:var(--lime-soft);color:var(--lime-ink)}.ev.renewal{background:var(--pink-soft);color:var(--pink)}.ev.google{background:var(--sunk);color:var(--ink-soft)}
 .pending-card{border-color:var(--pink);box-shadow:0 0 0 3px color-mix(in oklab,var(--pink) 12%,transparent)}
+
+/* ---- typography presets (Settings → Appearance) ---- */
+h1,h2,.auth .art h1{font-family:var(--font-head)} html[lang="ar"] h1,html[lang="ar"] h2{font-family:var(--font-head-ar)}
+:root[data-type="heritage"]{--font-head:"Fraunces","Iowan Old Style",Georgia,serif; --font-head-ar:"Aref Ruqaa","IBM Plex Sans Arabic",serif}
+:root[data-type="heritage"] h1{font-weight:600;letter-spacing:-.02em;font-variation-settings:"opsz" 72,"SOFT" 30} :root[data-type="heritage"] h2{font-weight:600;letter-spacing:-.01em}
+:root[data-type="heritage"] .auth .art h1{font-weight:500;font-size:46px}
+:root[data-type="editorial"]{--font-head:"Instrument Serif",Georgia,serif; --font-head-ar:"Amiri","IBM Plex Sans Arabic",serif}
+:root[data-type="editorial"] h1{font-weight:400;letter-spacing:-.01em;font-size:34px} :root[data-type="editorial"] h2{font-weight:400} :root[data-type="editorial"] .auth .art h1{font-weight:400;font-size:50px}
+.themetoggle{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 10px 0 8px;border-radius:999px;border:1px solid var(--rule-firm);background:var(--surface);font-size:12.5px;font-weight:600;color:var(--ink-soft)}
+.themetoggle:hover{color:var(--ink);border-color:var(--ink-faint)} .themetoggle .ic{width:16px;height:16px} @media (max-width:760px){.themetoggle span{display:none}}

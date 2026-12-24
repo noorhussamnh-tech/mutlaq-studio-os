@@ -13,7 +13,9 @@
   const ROLE_HOME = { ceo: 'overview', pm: 'pipeline', accountant: 'finance', designer: 'workspace', freelancer: 'workspace' };
 
   /* ---------- theme ---------- */
-  let theme = 'system'; try { theme = localStorage.getItem('mso.theme') || 'system'; } catch (e) {}
+  let theme = 'light'; try { theme = localStorage.getItem('mso.theme') || 'light'; } catch (e) {}
+  let typeface = 'studio'; try { typeface = localStorage.getItem('mso.type') || 'studio'; } catch (e) {}
+  MSO.typeface = () => typeface; MSO.setTypeface = (v) => { typeface = v; try { localStorage.setItem('mso.type', v); } catch (e) {} if (v === 'studio') document.documentElement.removeAttribute('data-type'); else document.documentElement.setAttribute('data-type', v); };
   MSO.setTheme = (v) => { theme = v; try { localStorage.setItem('mso.theme', v); } catch (e) {} if (v === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', v); const lg = document.getElementById('brand-logo'); if (lg) lg.src = MSO.logoSrc(); };
   MSO.logoSrc = () => MSO.isDark() ? 'assets/mutlaq-logo-white.png' : 'assets/mutlaq-logo-dark.png';
   MSO.theme = () => theme;
@@ -288,7 +290,7 @@
     const search = h('div', { class: 'searchbox', onclick: () => openPalette(), role: 'button', tabindex: '0', html: icon('search') + `<span class="ph">${esc(t('search'))}</span><kbd>⌘K</kbd>` });
     const timerSlot = h('div', { id: 'timer-slot' });
     const quick = h('button', { class: 'btn primary sm', html: icon('plus', 'sm') + ' ' + esc(t('quick')), onclick: () => quickCreate() });
-    const themeBtn = h('button', { class: 'iconbtn', title: 'Theme', html: icon(MSO.isDark() ? 'sun' : 'moon'), onclick: () => { MSO.setTheme(MSO.isDark() ? 'light' : 'dark'); themeBtn.innerHTML = icon(MSO.isDark() ? 'sun' : 'moon'); document.getElementById('kijamii-logo').src = logo(); render(); } });
+    const themeBtn = h('button', { class: 'themetoggle', title: 'Switch between light and dark', 'aria-label': 'Theme', html: icon(MSO.isDark() ? 'sun' : 'moon') + '<span>' + (MSO.isDark() ? esc(t('light')) : esc(t('dark'))) + '</span>', onclick: () => { MSO.setTheme(MSO.isDark() ? 'light' : 'dark'); themeBtn.innerHTML = icon(MSO.isDark() ? 'sun' : 'moon') + '<span>' + (MSO.isDark() ? esc(t('light')) : esc(t('dark'))) + '</span>'; render(); } });
     const langBtn = h('button', { class: 'btn ghost sm', text: t('lang'), onclick: () => { MSO.setLang(MSO.isRTL() ? 'en' : 'ar'); renderShell(); } });
     const menuBtn = h('button', { class: 'iconbtn mobilemenu', html: icon('menu'), onclick: () => { app.classList.add('rail-open'); const sc = h('div', { class: 'scrim rail', onclick: () => { app.classList.remove('rail-open'); sc.remove(); } }); app.append(sc); } });
     const top = h('header', { class: 'topbar' }, menuBtn, crumbs, search, timerSlot, quick, langBtn, themeBtn);
