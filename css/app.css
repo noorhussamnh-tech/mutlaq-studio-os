@@ -3,21 +3,21 @@
    Type: Manrope for display and UI, Inter for dense numbers; IBM Plex Sans Arabic for AR.
    Layout: a collapsible rail, a slim top bar, one scrolling canvas with a 1280px measure. */
 :root{
-  --magenta:#E6009D; --lime:#C5F542; --blue:#345CFF; --midnight:#10182F; --powder:#E8EFFF; --offwhite:#F8F9FC; --charcoal:#18181B;
-  --bg:#F8F9FC; --surface:#FFFFFF; --sunk:#F1F3F9; --sunk2:#E8EBF4; --ink:#10182F; --ink-soft:#5B6478; --ink-faint:#9AA3B8; --rule:#E4E7F0; --rule-firm:#D3D8E6;
-  --accent:#345CFF; --accent-ink:#FFFFFF; --accent-soft:rgba(52,92,255,.10); --accent-quiet:rgba(52,92,255,.18);
-  --pink:#E6009D; --pink-soft:rgba(230,0,157,.10); --lime-ink:#10182F; --lime-soft:rgba(197,245,66,.35);
-  --good:#1B8A4A; --good-bg:#E6F6EC; --warn:#9A6B00; --warn-bg:#FFF4D6; --bad:#C62839; --bad-bg:#FDE8EA; --info:#345CFF; --info-bg:#E8EFFF;
-  --s1:#345CFF; --s2:#E6009D; --s3:#5F8A00; --grid:#E9ECF3;
+  --magenta:#E6009D; --lime:#C5F542; --blue:#345CFF; --midnight:#06262B; --teal:#0E7C87; --teal-deep:#001C20; --powder:#E3F1F2; --offwhite:#F7FAFA; --charcoal:#18181B;
+  --bg:#F7FAFA; --surface:#FFFFFF; --sunk:#EEF4F5; --sunk2:#E2ECED; --ink:#0F2F34; --ink-soft:#4E6B6F; --ink-faint:#8FA6A9; --rule:#E0E9EA; --rule-firm:#CBDADC;
+  --accent:#0E7C87; --accent-ink:#FFFFFF; --accent-soft:rgba(14,124,135,.10); --accent-quiet:rgba(14,124,135,.18);
+  --pink:#E6009D; --pink-soft:rgba(230,0,157,.10); --lime-ink:#06262B; --lime-soft:rgba(197,245,66,.35);
+  --good:#1B8A4A; --good-bg:#E6F6EC; --warn:#9A6B00; --warn-bg:#FFF4D6; --bad:#C62839; --bad-bg:#FDE8EA; --info:#0E7C87; --info-bg:#E3F1F2;
+  --s1:#345CFF; --s2:#E6009D; --s3:#5F8A00; --grid:#E6EEEF;
   --font:"Manrope",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; --font-head:var(--font); --font-head-ar:"IBM Plex Sans Arabic",var(--font); --mono:"Inter",ui-sans-serif,system-ui,sans-serif;
-  --r:12px; --r-sm:8px; --r-lg:16px; --shadow:0 1px 2px rgba(16,24,47,.05),0 8px 24px -12px rgba(16,24,47,.12); --shadow-lg:0 24px 60px -20px rgba(16,24,47,.35);
+  --r:12px; --r-sm:8px; --r-lg:16px; --shadow:0 1px 2px rgba(0,28,32,.06),0 8px 24px -12px rgba(0,28,32,.12); --shadow-lg:0 24px 60px -20px rgba(0,28,32,.35);
   --rail:248px; --rail-min:68px; --top:56px; color-scheme:light;
 }
 :root[data-theme="dark"]{
-  color-scheme:dark; --bg:#0C1226; --surface:#141B33; --sunk:#1A2240; --sunk2:#212A4C; --ink:#F1F4FB; --ink-soft:#A6AFC6; --ink-faint:#6F7A97; --rule:#232C4B; --rule-firm:#2F3A5E;
-  --accent:#6E8BFF; --accent-ink:#0C1226; --accent-soft:rgba(110,139,255,.14); --accent-quiet:rgba(110,139,255,.24); --pink:#FF4DBD; --pink-soft:rgba(255,77,189,.14); --lime-soft:rgba(197,245,66,.18);
-  --good:#4FD08A; --good-bg:#153523; --warn:#F2C14E; --warn-bg:#3A2F10; --bad:#FF6B7A; --bad-bg:#44181E; --info:#8EA6FF; --info-bg:#1A2550;
-  --s1:#6E8BFF; --s2:#F24FB8; --s3:#8FBA20; --grid:#1F2846; --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px -12px rgba(0,0,0,.5);
+  color-scheme:dark; --bg:#041C21; --surface:#07262C; --sunk:#0B3138; --sunk2:#104049; --ink:#EAF4F4; --ink-soft:#A7C3C5; --ink-faint:#6F9094; --rule:#153F46; --rule-firm:#1E525A;
+  --accent:#4FD1D9; --accent-ink:#041C21; --accent-soft:rgba(79,209,217,.14); --accent-quiet:rgba(79,209,217,.24); --pink:#FF4DBD; --pink-soft:rgba(255,77,189,.14); --lime-soft:rgba(197,245,66,.18);
+  --good:#4FD08A; --good-bg:#12382A; --warn:#F2C14E; --warn-bg:#3A3410; --bad:#FF6B7A; --bad-bg:#44181E; --info:#4FD1D9; --info-bg:#0B3A41;
+  --s1:#6E8BFF; --s2:#F24FB8; --s3:#8FBA20; --grid:#113A41; --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px -12px rgba(0,0,0,.5);
 }
 *{box-sizing:border-box} html,body{height:100%} #root{height:100%;overflow:auto}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;overflow:hidden}
@@ -161,7 +161,7 @@ td.r,th.r{text-align:end} td.nowrap{white-space:nowrap} tfoot td{font-weight:700
 .kanban{display:flex;gap:12px;overflow-x:auto;padding-bottom:10px;align-items:flex-start;scroll-snap-type:x proximity}
 .kcol{min-width:252px;width:252px;flex:none;background:var(--sunk);border-radius:var(--r);padding:10px;scroll-snap-align:start}
 .kcol h4{display:flex;justify-content:space-between;align-items:center;padding:2px 4px 8px;color:var(--ink)} .kcol h4 .cnt{color:var(--ink-faint);font-weight:600}
-.kcard{background:var(--surface);border:1px solid var(--rule);border-radius:10px;padding:10px 11px;margin-bottom:8px;cursor:grab;display:grid;gap:7px;box-shadow:0 1px 2px rgba(16,24,47,.05)} .kcard:active{cursor:grabbing}
+.kcard{background:var(--surface);border:1px solid var(--rule);border-radius:10px;padding:10px 11px;margin-bottom:8px;cursor:grab;display:grid;gap:7px;box-shadow:0 1px 2px rgba(0,28,32,.06)} .kcard:active{cursor:grabbing}
 .kcard.dragging{opacity:.5} .kcol.over{outline:2px dashed var(--accent);outline-offset:-2px}
 .kcard .t{font-weight:700;font-size:13px;line-height:1.3} .kcard .b{font-size:11.5px;color:var(--ink-soft);display:flex;align-items:center;gap:6px}
 .kcard .foot{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--ink-soft)}
@@ -200,7 +200,7 @@ td.r,th.r{text-align:end} td.nowrap{white-space:nowrap} tfoot td{font-weight:700
 .modal .mhead{display:flex;align-items:center;justify-content:space-between;padding:16px 20px 0;gap:10px} .modal .mbody{padding:16px 20px} .modal .mfoot{display:flex;justify-content:flex-end;gap:8px;padding:0 20px 18px}
 .drawer{position:fixed;top:0;bottom:0;inset-inline-end:0;width:min(640px,100%);background:var(--surface);box-shadow:var(--shadow-lg);z-index:41;display:flex;flex-direction:column;animation:slide .2s ease}
 [dir="rtl"] .drawer{animation-name:slide-rtl} .drawer .dhead{padding:16px 20px;border-bottom:1px solid var(--rule);display:flex;align-items:flex-start;justify-content:space-between;gap:10px} .drawer .dbody{padding:18px 20px;overflow:auto;flex:1;display:grid;gap:16px;align-content:start}
-.palette{position:fixed;inset:0;z-index:50;background:rgba(16,24,47,.35);display:flex;justify-content:center;padding-top:12vh;animation:fade .12s}
+.palette{position:fixed;inset:0;z-index:50;background:rgba(0,28,32,.35);display:flex;justify-content:center;padding-top:12vh;animation:fade .12s}
 .palette .box{width:min(640px,94vw);background:var(--surface);border-radius:14px;box-shadow:var(--shadow-lg);height:max-content;max-height:70vh;display:flex;flex-direction:column;overflow:hidden}
 .palette input{height:52px;border:0;border-bottom:1px solid var(--rule);padding:0 18px;font-size:15px;background:transparent;outline:none}
 .palette .res{overflow:auto;padding:6px} .palette .r{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;cursor:pointer;font-size:13px} .palette .r.sel,.palette .r:hover{background:var(--sunk)} .palette .r .k{margin-inline-start:auto;font-size:10.5px;color:var(--ink-faint);text-transform:uppercase;letter-spacing:.06em;font-weight:700}
@@ -249,7 +249,7 @@ td.r,th.r{text-align:end} td.nowrap{white-space:nowrap} tfoot td{font-weight:700
 .heatgrid.labels{align-items:center}.heatgrid .hm-off{background:repeating-linear-gradient(45deg,var(--sunk),var(--sunk) 4px,transparent 4px,transparent 8px)}
 .input.color{padding:2px;height:36px;width:60px}
 /* fullscreen review viewer */
-.viewer-scrim{position:fixed;inset:0;z-index:60;background:rgba(16,24,47,.72);backdrop-filter:blur(6px);display:grid;place-items:center;padding:18px;animation:fade .15s}
+.viewer-scrim{position:fixed;inset:0;z-index:60;background:rgba(0,28,32,.78);backdrop-filter:blur(6px);display:grid;place-items:center;padding:18px;animation:fade .15s}
 .viewer-scrim .viewer{display:flex;flex-direction:column;width:min(1400px,100%);height:min(92vh,960px);background:var(--bg);border-radius:16px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.4);grid-template-columns:none}
 .vhead{display:flex;align-items:center;gap:14px;padding:12px 16px;border-bottom:1px solid var(--rule);flex-wrap:wrap}.vhead h2{font-size:17px;margin:2px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .vbody{display:grid;grid-template-columns:minmax(0,1fr) 360px;flex:1;min-height:0}

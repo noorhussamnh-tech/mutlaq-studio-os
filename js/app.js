@@ -38,7 +38,7 @@
     return { close, el: box, body: mb };
   };
   MSO.drawer = function ({ title, subtitle, body, actions }) {
-    const scrim = h('div', { class: 'scrim', style: { placeItems: 'stretch', padding: 0, background: 'rgba(16,24,47,.25)' } });
+    const scrim = h('div', { class: 'scrim', style: { placeItems: 'stretch', padding: 0, background: 'rgba(0,28,32,.3)' } });
     const d = h('div', { class: 'drawer', role: 'dialog' }); const closeBtn = h('button', { class: 'iconbtn', 'aria-label': t('close'), html: icon('x') });
     const head = h('div', { class: 'dhead' }, h('div', { class: 'grow' }, typeof title === 'string' ? h('h2', { text: title }) : title, subtitle ? (typeof subtitle === 'string' ? h('div', { class: 'muted small mt-sm', text: subtitle }) : subtitle) : null), h('div', { class: 'row' }, ...(actions || []), closeBtn));
     const db = h('div', { class: 'dbody' }); d.append(head, db); if (typeof body === 'function') body(db); else db.append(body);
@@ -203,6 +203,8 @@
     const u = me.user; if (!u.role) { renderPending(u); return; }
     await store.init(MSO.CloudflareAdapter(MSO.api));
     if (!store.state.settings) { const d = JSON.parse(JSON.stringify(window.DEMO_DATA.settings)); Object.assign(d, { bankAccounts: [], holidays: [], allowedSenders: [] }); d.studio = Object.assign(d.studio, { name: 'Your studio', nameAr: '', legalName: '', address: '', taxId: '', email: u.email, phone: '' }); store.state.settings = d; if (u.role === 'ceo') { try { await store.adapter.saveSettings(d); } catch (e) {} } }
+    // Studios created before the clean defaults inherited sample bank accounts and holidays; drop them once if no bank data was ever recorded.
+    { const st = store.state.settings; const demoIds = ['acc-rjh', 'acc-enbd', 'acc-cib']; if (st && (st.bankAccounts || []).some(a => demoIds.includes(a.id)) && !store.list('transactions').length && u.role === 'ceo') { st.bankAccounts = st.bankAccounts.filter(a => !demoIds.includes(a.id)); st.allowedSenders = (st.allowedSenders || []).filter(x => !/alrajhi|emiratesnbd|cibeg|^CIB$/i.test(x)); st.holidays = (st.holidays || []).filter(hd => !['2027-02-22', '2027-03-20'].includes(hd.date)); try { await store.adapter.saveSettings(st); } catch (e) {} } }
     setSession({ personId: u.personId, role: u.role, email: u.email, name: u.displayName || u.email, userId: u.id, source: 'cloudflare' });
     await MSO.gmail.init();
     renderShell();
