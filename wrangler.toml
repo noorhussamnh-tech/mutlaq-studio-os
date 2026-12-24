@@ -3,6 +3,9 @@ name = "mutlaq-studio-os"
 main = "worker/index.js"
 compatibility_date = "2025-06-01"
 
+[build]
+command = "node scripts/stamp.cjs"
+
 [assets]
 directory = "./"
 binding = "ASSETS"
