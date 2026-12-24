@@ -154,7 +154,7 @@
     }
     // 2. Cloudflare Worker API on this host (or API_URL)?
     if (!store.state.ready && ['auto', 'cloudflare'].includes(CFG.BACKEND || 'auto') && !(CFG.BACKEND === 'auto' && CFG.SUPABASE_URL) && (location.protocol !== 'file:' || CFG.API_URL)) {
-      try { const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 3000); const r = await fetch((CFG.API_URL || '') + '/api/health', { signal: ctl.signal, credentials: 'include' }); clearTimeout(tm); if (r.ok) { const hj = await r.json(); if (hj.ok) { MSO._emailReady = !!hj.email; MSO.auth = cloudflareAuth(); await bootCloudflare(); return; } } } catch (e) { if (CFG.BACKEND === 'cloudflare') { renderAuth('The studio API is not reachable right now.'); return; } }
+      try { const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 3000); const r = await fetch((CFG.API_URL || '') + '/api/health', { signal: ctl.signal, credentials: 'include' }); clearTimeout(tm); if (r.ok) { const hj = await r.json(); if (hj.ok) { const mine = (document.querySelector('script[src*="app.js?v="]')?.src.match(/v=(\d+)/) || [])[1]; if (hj.build && hj.build !== 'dev' && mine && hj.build !== mine && sessionStorage.getItem('mso.reloaded') !== hj.build) { sessionStorage.setItem('mso.reloaded', hj.build); location.reload(); return; } MSO._emailReady = !!hj.email; MSO.auth = cloudflareAuth(); await bootCloudflare(); return; } } } catch (e) { if (CFG.BACKEND === 'cloudflare') { renderAuth('The studio API is not reachable right now.'); return; } }
     }
     // 2b. Supabase site?
     if (!store.state.ready && CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY) {

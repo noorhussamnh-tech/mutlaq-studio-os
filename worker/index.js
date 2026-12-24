@@ -34,6 +34,10 @@ async function fxPayload(env) {
   return { latest: history[history.length - 1] || null, history };
 }
 
+let BUILD = null;
+async function buildStamp(env, request) { // the ?v= stamp written into index.html at deploy; lets the client notice a newer build
+  if (BUILD) return BUILD; try { const r = await env.ASSETS.fetch(new URL('/index.html', request.url)); const m = (await r.text()).match(/\?v=(\d+)/); BUILD = m ? m[1] : 'dev'; } catch (e) { BUILD = 'dev'; } return BUILD;
+}
 /* ---------- notifications & email ---------- */
 async function sendEmail(env, to, subject, html) {
   if (!env.RESEND_API_KEY || !to) return false;
@@ -169,7 +173,7 @@ const UPSERT = 'insert into docs (collection, id, data, project_id, person_id, b
 async function api(request, env, url, ctx) {
   const path = url.pathname.replace(/^\/api/, '') || '/'; const method = request.method;
   if (method === 'OPTIONS') return new Response(null, { status: 204 });
-  if (path === '/health') return json({ ok: true, service: 'mutlaq-studio-os', time: now(), email: !!env.RESEND_API_KEY });
+  if (path === '/health') return json({ ok: true, service: 'mutlaq-studio-os', time: now(), email: !!env.RESEND_API_KEY, build: await buildStamp(env, request) });
   if (path === '/auth/catalogue') return json({ teams: Object.fromEntries(Object.entries(TEAMS).map(([k, v]) => [k, v.titles])) });
 
   if (path === '/auth/signup' && method === 'POST') {

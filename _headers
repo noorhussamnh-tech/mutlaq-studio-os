@@ -1,0 +1,7 @@
+# Never let browsers keep an old shell: HTML and config are revalidated on every load; stamped assets can be cached.
+/
+  Cache-Control: no-cache, must-revalidate
+/index.html
+  Cache-Control: no-cache, must-revalidate
+/config.js
+  Cache-Control: no-cache, must-revalidate
