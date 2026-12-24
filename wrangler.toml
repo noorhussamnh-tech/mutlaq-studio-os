@@ -11,7 +11,7 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "mutlaq-studio-os"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "02179df4-432c-4090-b952-c6a6b62df6d8"
 migrations_dir = "migrations"
 
 [vars]
