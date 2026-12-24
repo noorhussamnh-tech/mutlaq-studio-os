@@ -407,3 +407,5 @@ html[lang="ar"] .tabs button,html[lang="ar"] .toolbar select.input,html[lang="ar
 .plan-item .small.muted{font-size:13px;line-height:1.45}
 html[lang="ar"] .alert .t{font-family:var(--font-head-ar)}
 .howto summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--accent);list-style:none;display:inline-flex;align-items:center;gap:6px}.howto summary::before{content:'';width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s}.howto[open] summary::before{transform:rotate(45deg)}.howto summary::-webkit-details-marker{display:none}.howto>div{margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--sunk)}.howto p{margin:0}
+.chart-empty{position:absolute;inset:18% 15% 30% 10%;display:grid;place-items:center;color:var(--ink-faint);font-size:13px;pointer-events:none}
+.chartwrap .lbl.end{max-width:92px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

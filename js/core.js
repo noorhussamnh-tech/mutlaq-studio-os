@@ -528,24 +528,26 @@
   C.lines = function (opts) {
     const { labels, series, height = 220, fmtV = v => fmt.money(v, null, { compact: true }), area = true } = opts;
     const W = 720, H = height, padL = 56, padR = 96, padT = 18, padB = 28; const n = labels.length; const id = 'ch' + (++chartSeq);
-    const all = series.flatMap(sr => sr.values); const maxV = niceMax(Math.max(...all, 0) * 1.08); const minV = Math.min(0, ...all);
+    const all = series.flatMap(sr => sr.values); const empty = !all.some(v => v); const maxV = empty ? 1 : niceMax(Math.max(...all, 0) * 1.08); const minV = Math.min(0, ...all);
     const x = i => padL + (W - padL - padR) * (n > 1 ? i / (n - 1) : 0.5); const y = v => padT + (H - padT - padB) * (1 - (v - minV) / (maxV - minV || 1));
     let s = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="chart smooth" role="img" aria-label="${esc(opts.label || 'chart')}"><defs>`;
     series.forEach((sr, k) => { const col = sr.color || SER[k % 3]; s += `<linearGradient id="${id}g${k}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient>`; });
     s += '</defs>';
     const lbls = []; const px = v => (v / W * 100).toFixed(2) + '%', py = v => (v / H * 100).toFixed(2) + '%';
     // quiet y labels (no lines) and a baseline
-    [0, 0.5, 1].forEach(t => { const v = minV + (maxV - minV) * t; lbls.push(`<span class="lbl y" style="left:${px(padL - 8)};top:${py(y(v))}">${esc(fmtV(v))}</span>`); });
+    if (!empty) { const seen = new Set(); [0, 0.5, 1].forEach(t => { const v = minV + (maxV - minV) * t; const txt = fmtV(v); if (seen.has(txt)) return; seen.add(txt); lbls.push(`<span class="lbl y" style="left:${px(padL - 8)};top:${py(y(v))}">${esc(txt)}</span>`); }); }
+    else lbls.push(`<span class="lbl y" style="left:${px(padL - 8)};top:${py(y(0))}">${esc(fmtV(0))}</span><div class="chart-empty">${esc(opts.emptyText || 'No data in this period yet')}</div>`);
     s += `<line x1="${padL}" x2="${W - padR}" y1="${y(0)}" y2="${y(0)}" class="baseline" vector-effect="non-scaling-stroke"/>`;
     series.forEach((sr, k) => { const col = sr.color || SER[k % 3]; const pts = sr.values.map((v, i) => [x(i), y(v)]); const path = C.smoothPath(pts);
       if (area && k === 0) s += `<path d="${path} L${x(n - 1)},${y(Math.max(0, minV))} L${x(0)},${y(Math.max(0, minV))}Z" fill="url(#${id}g${k})"/>`;
       s += `<path d="${path}" fill="none" stroke="${col}" stroke-width="2.25" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"${sr.dashed ? ' stroke-dasharray="6 5"' : ''}/>`;
-      const last = pts[pts.length - 1]; lbls.push(`<span class="dot" style="left:${px(last[0])};top:${py(last[1])};background:${col}"></span>`); });
+      const last = pts[pts.length - 1]; if (!empty) lbls.push(`<span class="dot" style="left:${px(last[0])};top:${py(last[1])};background:${col}"></span>`); });
     // direct end labels, nudged apart
-    const ends = series.map((sr, k) => ({ k, yv: y(sr.values[sr.values.length - 1]), name: sr.name, col: sr.color || SER[k % 3] })).sort((a, b) => a.yv - b.yv);
+    const ends = series.map((sr, k) => ({ k, yv: y(sr.values[sr.values.length - 1]), name: sr.short || (series.length > 1 ? sr.name.replace(/\s*\([^)]*\)\s*/g, '').trim() : sr.name), col: sr.color || SER[k % 3] })).sort((a, b) => a.yv - b.yv);
     for (let i = 1; i < ends.length; i++) if (ends[i].yv - ends[i - 1].yv < 14) ends[i].yv = ends[i - 1].yv + 14;
-    ends.forEach(e => { lbls.push(`<span class="lbl end" style="left:${px(W - padR + 10)};top:${py(e.yv)};color:${e.col}">${esc(e.name)}</span>`); });
-    labels.forEach((l, i) => { if (n <= 8 || i % Math.ceil(n / 8) === 0 || i === n - 1) lbls.push(`<span class="lbl x ${i === 0 ? 'first' : i === n - 1 ? 'last' : ''}" style="left:${px(x(i))};top:${py(H - 4)}">${esc(l)}</span>`); });
+    if (!empty) ends.forEach(e => { lbls.push(`<span class="lbl end" style="left:${px(W - padR + 10)};top:${py(e.yv)};color:${e.col}">${esc(e.name)}</span>`); });
+    { const minGap = 78; const step = Math.max(1, Math.ceil(minGap / ((W - padL - padR) / Math.max(1, n - 1)))); const show = new Set(); for (let i = n - 1; i >= 0; i -= step) show.add(i); if (n > 1 && !show.has(0) && x(Math.min(...show)) - x(0) >= minGap * 0.8) show.add(0);
+      labels.forEach((l, i) => { if (show.has(i)) lbls.push(`<span class="lbl x ${i === 0 ? 'first' : i === n - 1 ? 'last' : ''}" style="left:${px(x(i))};top:${py(H - 4)}">${esc(l)}</span>`); }); }
     // crosshair + hover markers
     lbls.push(`<div class="xh" style="opacity:0"><i class="xline" style="top:${py(padT)};height:${((H - padT - padB) / H * 100).toFixed(2)}%"></i>${series.map((sr, k) => `<i class="xm" data-k="${k}" style="border-color:${sr.color || SER[k % 3]}"></i>`).join('')}</div>`);
     s += `<rect class="hit" x="${padL}" y="0" width="${W - padL - padR}" height="${H}" fill="transparent"/>`;
