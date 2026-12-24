@@ -583,9 +583,9 @@
 
   /* ---------- Permissions ---------- */
   const PERMS = {
-    ceo: ['overview', 'pipeline', 'workspace', 'review', 'brands', 'resources', 'calendar', 'finance', 'bi', 'integrations', 'settings', 'leave'],
+    ceo: ['overview', 'pipeline', 'workspace', 'review', 'brands', 'resources', 'calendar', 'finance', 'integrations', 'settings', 'leave'],
     pm: ['overview', 'pipeline', 'workspace', 'review', 'brands', 'resources', 'calendar', 'integrations', 'settings', 'leave'],
-    accountant: ['overview', 'brands', 'calendar', 'finance', 'bi', 'integrations', 'settings', 'leave'],
+    accountant: ['overview', 'brands', 'calendar', 'finance', 'integrations', 'settings', 'leave'],
     designer: ['workspace', 'pipeline', 'review', 'brands', 'resources', 'calendar', 'settings', 'leave'],
     freelancer: ['workspace', 'pipeline', 'review', 'calendar', 'settings', 'leave']
   };

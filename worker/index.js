@@ -180,9 +180,10 @@ async function api(request, env, url, ctx) {
     const b = await readBody(request); const email = String(b.email || '').trim().toLowerCase(); const password = String(b.password || ''); const name = String(b.name || '').trim() || email.split('@')[0];
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw fail('Enter a valid email address.'); if (password.length < 8) throw fail('Password must be at least 8 characters.');
     const exists = await env.DB.prepare('select id from users where email = ?').bind(email).first(); if (exists) throw fail('An account with this email already exists. Sign in instead.', 409);
-    const team = String(b.team || '').trim(), title = String(b.title || '').trim(); const requestedRole = roleForTitle(team, title);
+    const TEAM_FOR = { pm: 'Client services', accountant: 'Finance', designer: 'Creative', freelancer: 'Freelance' }; const pickedRole = ['pm', 'accountant', 'designer', 'freelancer'].includes(b.role) ? b.role : null;
+    const title = String(b.title || '').trim(); const team = pickedRole ? TEAM_FOR[pickedRole] : String(b.team || '').trim(); const requestedRole = pickedRole || roleForTitle(team, title);
     const count = (await env.DB.prepare('select count(*) as n from users').first()).n; const first = count === 0;
-    if (!first && !requestedRole) throw fail('Choose your team and title so the director knows what access to grant.');
+    if (!first && !requestedRole) throw fail('Choose the role you are asking for so the director knows what access to grant.');
     const role = first ? 'ceo' : null; const status = first ? 'active' : 'pending';
     const { hash, salt } = await hashPassword(password); const id = randomToken().slice(0, 24);
     await env.DB.prepare('insert into users (id, email, pass_hash, salt, display_name, role, person_id, created_at, requested_role, requested_title, requested_team, status) values (?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, email, hash, salt, name, role, null, now(), first ? 'ceo' : requestedRole, title || (first ? 'CEO / Studio Director' : null), team || (first ? 'Leadership' : null), status).run();
@@ -190,6 +191,21 @@ async function api(request, env, url, ctx) {
     if (first) { personId = 'p-' + randomToken().slice(0, 8); await env.DB.prepare(UPSERT).bind(...rowFor('people', { id: personId, name, nameAr: '', role: 'ceo', title: title || 'CEO / Studio Director', email, capacity: 20, costRate: DEFAULT_RATE.ceo, color: COLORS[0], skills: [], leave: [], team: team || 'Leadership' })).run(); await env.DB.prepare('update users set person_id = ? where id = ?').bind(personId, id).run(); }
     const token = await createSession(env, id);
     return json({ user: { id, email, displayName: name, role, personId, requestedRole: first ? 'ceo' : requestedRole, requestedTitle: title, requestedTeam: team, status }, token, firstUser: first }, 201, { 'set-cookie': cookieFor(token, request) });
+  }
+  if (path === '/auth/forgot' && method === 'POST') {
+    const b = await readBody(request); const email = String(b.email || '').trim().toLowerCase(); const via = env.RESEND_API_KEY ? 'email' : 'director';
+    const u = await env.DB.prepare("select id, display_name, email from users where email = ? and status = 'active'").bind(email).first();
+    if (u) { const token = randomToken(); await env.DB.prepare('insert into password_resets (token, user_id, created_at, expires_at) values (?,?,?,?)').bind(token, u.id, now(), new Date(Date.now() + 2 * 3600e3).toISOString()).run();
+      const link = (env.APP_URL || new URL(request.url).origin).replace(/\/$/, '') + '/#reset=' + token;
+      if (via === 'email') await sendEmail(env, u.email, 'Reset your Mutlaq Studio password', emailShell('Reset your password', 'Someone asked to reset the password for this account. The link works for two hours. If it was not you, ignore this message.', null, env).replace('</p>', `</p><a href="${link}" style="display:inline-block;background:#06262B;color:#fff;text-decoration:none;padding:10px 16px;border-radius:10px;font-weight:600">Choose a new password</a>`));
+      else { const ceos = (await env.DB.prepare("select data from docs where collection = 'people'").all()).results.map(r => JSON.parse(r.data)).filter(p => p.role === 'ceo').map(p => p.id); try { await notify(env, ctx, ceos, 'access', `${u.display_name || u.email} forgot their password`, 'Set a temporary password for them under Settings → Team & roles → Login accounts, then tell them in person.', '#settings-team'); } catch (e) {} } }
+    return json({ ok: true, via });
+  }
+  if (path === '/auth/reset' && method === 'POST') {
+    const b = await readBody(request); const password = String(b.password || ''); if (password.length < 8) throw fail('Password must be at least 8 characters.');
+    const r = await env.DB.prepare('select * from password_resets where token = ?').bind(String(b.token || '')).first(); if (!r || r.used_at || r.expires_at < now()) throw fail('This reset link is invalid or has expired. Ask for a new one.', 400);
+    const { hash, salt } = await hashPassword(password); await env.DB.batch([env.DB.prepare('update users set pass_hash = ?, salt = ? where id = ?').bind(hash, salt, r.user_id), env.DB.prepare('update password_resets set used_at = ? where token = ?').bind(now(), r.token), env.DB.prepare('delete from sessions where user_id = ?').bind(r.user_id)]);
+    return json({ ok: true });
   }
   if (path === '/auth/login' && method === 'POST') {
     const b = await readBody(request); const email = String(b.email || '').trim().toLowerCase(); const password = String(b.password || '');
@@ -225,6 +241,8 @@ async function api(request, env, url, ctx) {
     const list = (rows.results || []).map(memberRow).filter(m => user.role === 'ceo' || EXTERNAL(m.requestedRole)).map(m => { const match = people.find(p => (p.email || '').toLowerCase() === m.email.toLowerCase()); return Object.assign(m, { suggestedPersonId: match ? match.id : null, suggestedPersonName: match ? match.name : null }); });
     return json({ pending: list });
   }
+  let pm = path.match(/^\/members\/([A-Za-z0-9_-]+)\/password$/);
+  if (pm && method === 'POST') { requireRole(user, ['ceo']); const b = await readBody(request); const password = String(b.password || ''); if (password.length < 8) throw fail('Temporary password must be at least 8 characters.'); const target = await env.DB.prepare('select id, email, display_name from users where id = ?').bind(pm[1]).first(); if (!target) throw fail('Member not found.', 404); const { hash, salt } = await hashPassword(password); await env.DB.batch([env.DB.prepare('update users set pass_hash = ?, salt = ? where id = ?').bind(hash, salt, target.id), env.DB.prepare('delete from sessions where user_id = ?').bind(target.id)]); await logActivity(env, user, `Set a temporary password for ${target.display_name || target.email}`); return json({ ok: true }); }
   let am = path.match(/^\/members\/([A-Za-z0-9_-]+)\/(approve|decline)$/);
   if (am && method === 'POST') {
     const target = await env.DB.prepare(`select ${MEMBER_COLS} from users where id = ?`).bind(am[1]).first(); if (!target) throw fail('Member not found.', 404);
