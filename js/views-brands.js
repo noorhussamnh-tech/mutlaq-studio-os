@@ -60,7 +60,7 @@
     }
     dr.el.closest('.scrim').addEventListener('closed', unsub);
   };
-  MSO.newBrand = async function (existing) {
+  MSO.newBrand = async function (existing, { quiet } = {}) {
     const people = store.list('people').filter(p => ['pm', 'ceo'].includes(p.role));
     const v = await MSO.prompt(existing ? 'Edit brand' : 'New brand / client', [
       { k: 'name', label: 'Brand name', required: true }, { k: 'nameAr', label: 'Arabic name' }, { k: 'client', label: 'Client (legal entity)', required: true }, { k: 'industry', label: 'Industry' }, { k: 'brandColor', label: 'Brand colour', type: 'color' },
@@ -69,6 +69,6 @@
       { k: 'contactName', label: 'Primary contact' }, { k: 'contactEmail', label: 'Contact email', type: 'email' }, { k: 'guidelinesUrl', label: 'Brand guidelines link', full: true }, { k: 'driveUrl', label: 'Drive folder', full: true }, { k: 'notes', label: 'Notes', type: 'textarea', full: true }
     ], Object.assign({ brandColor: '#345CFF', currency: store.state.settings.studio.currency, contractType: 'project', markets: ['KSA'] }, existing || {}, existing?.contacts?.[0] ? { contactName: existing.contacts[0].name, contactEmail: existing.contacts[0].email } : {}), { wide: true });
     if (!v) return; const { contactName, contactEmail, ...rest } = v; const contacts = contactName ? [Object.assign({}, existing?.contacts?.[0] || { role: 'Primary contact' }, { name: contactName, email: contactEmail })] : (existing?.contacts || []);
-    const saved = await store.upsert('brands', Object.assign({ id: existing?.id }, rest, { contacts })); store.log((existing ? 'Updated' : 'Created') + ' brand ' + v.name); MSO.toast('Saved', 'good'); if (!existing) MSO.openBrand(saved.id);
+    const saved = await store.upsert('brands', Object.assign({ id: existing?.id }, rest, { contacts })); store.log((existing ? 'Updated' : 'Created') + ' brand ' + v.name); MSO.toast('Saved', 'good'); if (!existing && !quiet) MSO.openBrand(saved.id); return saved;
   };
 })();
