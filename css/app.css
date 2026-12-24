@@ -269,3 +269,4 @@ td.r,th.r{text-align:end} td.nowrap{white-space:nowrap} tfoot td{font-weight:700
 @keyframes pulse{0%,100%{transform:translate(-50%,-100%) rotate(-45deg) scale(1)}50%{transform:translate(-50%,-100%) rotate(-45deg) scale(1.15)}}
 @media(max-width:900px){.vbody{grid-template-columns:1fr}.vside{border-inline-start:0;border-top:1px solid var(--rule);max-height:45%}}
 .cal .ev.late,.ev.late{background:var(--bad-bg);color:var(--bad)}.ev.invoice{background:var(--lime-soft);color:var(--lime-ink)}.ev.renewal{background:var(--pink-soft);color:var(--pink)}.ev.google{background:var(--sunk);color:var(--ink-soft)}
+.pending-card{border-color:var(--pink);box-shadow:0 0 0 3px color-mix(in oklab,var(--pink) 12%,transparent)}

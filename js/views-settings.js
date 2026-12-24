@@ -19,6 +19,7 @@
     }
     if (tab === 'team') {
       const people = store.list('people'); const roles = ['ceo', 'pm', 'accountant', 'designer'];
+      const pendingCard = MSO.pendingRequestsCard && MSO.pendingRequestsCard(); if (pendingCard) page.append(pendingCard);
       const card = U.card('Team members', null, admin ? h('button', { class: 'btn xs', text: '+ Add member', onclick: () => editPerson() }) : null);
       card.append(U.table([{ l: 'Member', v: p => h('div', { class: 'row' }, U.avatar(p), h('div', {}, h('div', { class: 'semi', text: p.name }), h('div', { class: 'tiny muted', text: p.email }))) }, { l: 'Title', v: p => p.title }, { l: 'Role', v: p => h('span', { class: 'pill ' + (p.role === 'ceo' ? 'pink' : p.role === 'accountant' ? 'lime' : ''), text: t('role_' + p.role) }) }, { l: 'Capacity', r: true, v: p => fmt.num(p.capacity) + ' h/wk' }, fin ? { l: 'Cost rate', r: true, v: p => h('span', { class: 'num muted', text: fmt.money(p.costRate) + '/h' }) } : null, { l: 'Skills', v: p => h('span', { class: 'small muted', text: (p.skills || []).join(', ') }) }, admin ? { l: '', v: p => h('button', { class: 'btn xs', text: t('edit'), onclick: () => editPerson(p) }) } : null].filter(Boolean), people));
       page.append(card);

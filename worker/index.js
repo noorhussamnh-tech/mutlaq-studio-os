@@ -7,6 +7,16 @@ const COLLECTIONS = ['people', 'brands', 'projects', 'timeEntries', 'submissions
 const ROLES = ['ceo', 'pm', 'accountant', 'designer'];
 const SESSION_DAYS = 30;
 const DESIGNER_PROJECT_FIELDS = ['progress', 'deliverables', 'blockers'];
+// Title catalogue: what a person can pick at sign-up, and the role each title maps to. Access is granted by role, never by the label alone.
+const TEAMS = {
+  'Leadership': { role: 'ceo', titles: ['CEO / Studio Director', 'Managing Partner'] },
+  'Client services': { role: 'pm', titles: ['Project Manager', 'Account Manager', 'Producer'] },
+  'Finance': { role: 'accountant', titles: ['Accountant', 'Finance Manager'] },
+  'Creative': { role: 'designer', titles: ['Graphic Designer', 'Senior Designer', 'Art Director', 'Motion Designer', 'Copywriter', 'Illustrator'] }
+};
+const roleForTitle = (team, title) => { const tm = TEAMS[team]; return tm && tm.titles.includes(title) ? tm.role : null; };
+const DEFAULT_RATE = { ceo: 420, pm: 260, accountant: 210, designer: 190 };
+const COLORS = ['#345CFF', '#E6009D', '#5F8A00', '#B45309', '#0E7490', '#7C3AED', '#BE123C'];
 
 export default {
   async fetch(request, env, ctx) {
@@ -50,11 +60,11 @@ async function readBody(request) { try { return await request.json(); } catch (e
 /* ---------- auth ---------- */
 async function currentUser(request, env) {
   const token = readToken(request); if (!token) return null;
-  const row = await env.DB.prepare('select u.id, u.email, u.display_name, u.role, u.person_id, s.expires_at from sessions s join users u on u.id = s.user_id where s.token = ?').bind(token).first();
+  const row = await env.DB.prepare('select u.id, u.email, u.display_name, u.role, u.person_id, u.requested_role, u.requested_title, u.requested_team, u.status, u.decline_reason, s.expires_at from sessions s join users u on u.id = s.user_id where s.token = ?').bind(token).first();
   if (!row) return null; if (row.expires_at < now()) { await env.DB.prepare('delete from sessions where token = ?').bind(token).run(); return null; }
-  return { id: row.id, email: row.email, displayName: row.display_name, role: row.role, personId: row.person_id, token };
+  return { id: row.id, email: row.email, displayName: row.display_name, role: row.role, personId: row.person_id, requestedRole: row.requested_role, requestedTitle: row.requested_title, requestedTeam: row.requested_team, status: row.status, declineReason: row.decline_reason, token };
 }
-const publicUser = u => ({ id: u.id, email: u.email, displayName: u.displayName, role: u.role, personId: u.personId });
+const publicUser = u => ({ id: u.id, email: u.email, displayName: u.displayName, role: u.role, personId: u.personId, requestedRole: u.requestedRole || null, requestedTitle: u.requestedTitle || null, requestedTeam: u.requestedTeam || null, status: u.status || (u.role ? 'active' : 'pending'), declineReason: u.declineReason || null });
 async function createSession(env, userId) { const token = randomToken(); const exp = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString(); await env.DB.prepare('insert into sessions (token, user_id, created_at, expires_at) values (?,?,?,?)').bind(token, userId, now(), exp).run(); return token; }
 
 /* ---------- access rules ---------- */
@@ -98,16 +108,22 @@ async function api(request, env, url) {
   const path = url.pathname.replace(/^\/api/, '') || '/'; const method = request.method;
   if (method === 'OPTIONS') return new Response(null, { status: 204 });
   if (path === '/health') return json({ ok: true, service: 'mutlaq-studio-os', time: now() });
+  if (path === '/auth/catalogue') return json({ teams: Object.fromEntries(Object.entries(TEAMS).map(([k, v]) => [k, v.titles])) });
 
   if (path === '/auth/signup' && method === 'POST') {
     const b = await readBody(request); const email = String(b.email || '').trim().toLowerCase(); const password = String(b.password || ''); const name = String(b.name || '').trim() || email.split('@')[0];
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw fail('Enter a valid email address.'); if (password.length < 8) throw fail('Password must be at least 8 characters.');
     const exists = await env.DB.prepare('select id from users where email = ?').bind(email).first(); if (exists) throw fail('An account with this email already exists. Sign in instead.', 409);
-    const count = (await env.DB.prepare('select count(*) as n from users').first()).n; const role = count === 0 ? 'ceo' : null;
+    const team = String(b.team || '').trim(), title = String(b.title || '').trim(); const requestedRole = roleForTitle(team, title);
+    const count = (await env.DB.prepare('select count(*) as n from users').first()).n; const first = count === 0;
+    if (!first && !requestedRole) throw fail('Choose your team and title so the director knows what access to grant.');
+    const role = first ? 'ceo' : null; const status = first ? 'active' : 'pending';
     const { hash, salt } = await hashPassword(password); const id = randomToken().slice(0, 24);
-    await env.DB.prepare('insert into users (id, email, pass_hash, salt, display_name, role, person_id, created_at) values (?,?,?,?,?,?,?,?)').bind(id, email, hash, salt, name, role, null, now()).run();
+    await env.DB.prepare('insert into users (id, email, pass_hash, salt, display_name, role, person_id, created_at, requested_role, requested_title, requested_team, status) values (?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, email, hash, salt, name, role, null, now(), first ? 'ceo' : requestedRole, title || (first ? 'CEO / Studio Director' : null), team || (first ? 'Leadership' : null), status).run();
+    let personId = null;
+    if (first) { personId = 'p-' + randomToken().slice(0, 8); await env.DB.prepare(UPSERT).bind(...rowFor('people', { id: personId, name, nameAr: '', role: 'ceo', title: title || 'CEO / Studio Director', email, capacity: 20, costRate: DEFAULT_RATE.ceo, color: COLORS[0], skills: [], leave: [], team: team || 'Leadership' })).run(); await env.DB.prepare('update users set person_id = ? where id = ?').bind(personId, id).run(); }
     const token = await createSession(env, id);
-    return json({ user: { id, email, displayName: name, role, personId: null }, token, firstUser: count === 0 }, 201, { 'set-cookie': cookieFor(token, request) });
+    return json({ user: { id, email, displayName: name, role, personId, requestedRole: first ? 'ceo' : requestedRole, requestedTitle: title, requestedTeam: team, status }, token, firstUser: first }, 201, { 'set-cookie': cookieFor(token, request) });
   }
   if (path === '/auth/login' && method === 'POST') {
     const b = await readBody(request); const email = String(b.email || '').trim().toLowerCase(); const password = String(b.password || '');
@@ -125,11 +141,36 @@ async function api(request, env, url) {
   if (path === '/auth/password' && method === 'POST') { const b = await readBody(request); const u = await env.DB.prepare('select * from users where id = ?').bind(user.id).first(); const { hash } = await hashPassword(String(b.current || ''), u.salt); if (!timingSafeEqual(hash, u.pass_hash)) throw fail('Current password is incorrect.', 401); if (String(b.next || '').length < 8) throw fail('New password must be at least 8 characters.'); const n = await hashPassword(String(b.next)); await env.DB.prepare('update users set pass_hash = ?, salt = ? where id = ?').bind(n.hash, n.salt, user.id).run(); return json({ ok: true }); }
 
   // Members (director only)
-  if (path === '/members' && method === 'GET') { requireRole(user, ['ceo']); const rows = await env.DB.prepare('select id, email, display_name, role, person_id, created_at from users order by created_at').all(); return json({ members: (rows.results || []).map(r => ({ id: r.id, email: r.email, displayName: r.display_name, role: r.role, personId: r.person_id, createdAt: r.created_at })) }); }
+  const memberRow = r => ({ id: r.id, email: r.email, displayName: r.display_name, role: r.role, personId: r.person_id, createdAt: r.created_at, requestedRole: r.requested_role, requestedTitle: r.requested_title, requestedTeam: r.requested_team, status: r.status || (r.role ? 'active' : 'pending'), approvedBy: r.approved_by, approvedAt: r.approved_at });
+  const MEMBER_COLS = 'id, email, display_name, role, person_id, created_at, requested_role, requested_title, requested_team, status, approved_by, approved_at';
+  if (path === '/members' && method === 'GET') { requireRole(user, ['ceo']); const rows = await env.DB.prepare(`select ${MEMBER_COLS} from users order by created_at`).all(); return json({ members: (rows.results || []).map(memberRow) }); }
+  if (path === '/members/pending' && method === 'GET') {
+    requireRole(user, ['ceo', 'pm']); const rows = await env.DB.prepare(`select ${MEMBER_COLS} from users where status = 'pending' order by created_at`).all();
+    const people = (await env.DB.prepare("select id, data from docs where collection = 'people'").all()).results.map(parse);
+    const list = (rows.results || []).map(memberRow).filter(m => user.role === 'ceo' || m.requestedRole === 'designer').map(m => { const match = people.find(p => (p.email || '').toLowerCase() === m.email.toLowerCase()); return Object.assign(m, { suggestedPersonId: match ? match.id : null, suggestedPersonName: match ? match.name : null }); });
+    return json({ pending: list });
+  }
+  let am = path.match(/^\/members\/([A-Za-z0-9_-]+)\/(approve|decline)$/);
+  if (am && method === 'POST') {
+    const target = await env.DB.prepare(`select ${MEMBER_COLS} from users where id = ?`).bind(am[1]).first(); if (!target) throw fail('Member not found.', 404);
+    const b = await readBody(request); const t = memberRow(target);
+    if (am[2] === 'decline') { requireRole(user, ['ceo', 'pm']); if (user.role === 'pm' && t.requestedRole !== 'designer') throw fail('Only the director can decide on this request.', 403); await env.DB.prepare("update users set status = 'declined', role = null, decline_reason = ?, approved_by = ?, approved_at = ? where id = ?").bind(String(b.reason || ''), user.id, now(), t.id).run(); await logActivity(env, user, `Declined access request from ${t.displayName || t.email}`); return json({ ok: true }); }
+    const role = ROLES.includes(b.role) ? b.role : t.requestedRole; if (!role) throw fail('Choose a role.');
+    requireRole(user, ['ceo', 'pm']); if (user.role === 'pm' && role !== 'designer') throw fail('Only the director can grant this role.', 403);
+    let personId = b.personId || null;
+    if (!personId) { // link by email, else create the team record from the request
+      const people = (await env.DB.prepare("select id, data from docs where collection = 'people'").all()).results.map(parse);
+      const match = people.find(p => (p.email || '').toLowerCase() === t.email.toLowerCase());
+      if (match) personId = match.id; else { personId = 'p-' + randomToken().slice(0, 8); const person = { id: personId, name: t.displayName || t.email.split('@')[0], nameAr: '', role, title: t.requestedTitle || role, email: t.email, capacity: role === 'ceo' ? 20 : 40, costRate: DEFAULT_RATE[role], color: COLORS[people.length % COLORS.length], skills: [], leave: [], team: t.requestedTeam || null }; await env.DB.prepare(UPSERT).bind(...rowFor('people', person)).run(); }
+    }
+    await env.DB.prepare("update users set role = ?, person_id = ?, status = 'active', approved_by = ?, approved_at = ?, decline_reason = null where id = ?").bind(role, personId, user.id, now(), t.id).run();
+    await logActivity(env, user, `Approved ${t.displayName || t.email} as ${role}${t.requestedTitle ? ' (' + t.requestedTitle + ')' : ''}`);
+    return json({ ok: true, role, personId });
+  }
   let m = path.match(/^\/members\/([A-Za-z0-9_-]+)$/);
   if (m && method === 'PATCH') {
     requireRole(user, ['ceo']); const b = await readBody(request); const sets = [], vals = [];
-    if ('role' in b) { const role = b.role === null || b.role === '' ? null : String(b.role); if (role && !ROLES.includes(role)) throw fail('Unknown role.'); if (m[1] === user.id && role !== 'ceo') throw fail('You cannot remove your own director role.'); sets.push('role = ?'); vals.push(role); }
+    if ('role' in b) { const role = b.role === null || b.role === '' ? null : String(b.role); if (role && !ROLES.includes(role)) throw fail('Unknown role.'); if (m[1] === user.id && role !== 'ceo') throw fail('You cannot remove your own director role.'); sets.push('role = ?'); vals.push(role); sets.push('status = ?'); vals.push(role ? 'active' : 'pending'); if (role) { sets.push('approved_by = ?'); vals.push(user.id); sets.push('approved_at = ?'); vals.push(now()); } }
     if ('personId' in b) { sets.push('person_id = ?'); vals.push(b.personId ? String(b.personId) : null); }
     if (!sets.length) throw fail('Nothing to update.'); vals.push(m[1]);
     const r = await env.DB.prepare('update users set ' + sets.join(', ') + ' where id = ?').bind(...vals).run(); if (!r.meta.changes) throw fail('Member not found.', 404);
@@ -137,7 +178,7 @@ async function api(request, env, url) {
   }
   if (m && method === 'DELETE') { requireRole(user, ['ceo']); if (m[1] === user.id) throw fail('You cannot delete your own account.'); await env.DB.batch([env.DB.prepare('delete from sessions where user_id = ?').bind(m[1]), env.DB.prepare('delete from users where id = ?').bind(m[1])]); return json({ ok: true }); }
 
-  if (!user.role) throw fail('Your account is waiting for a role. Ask the studio director.', 403);
+  if (!user.role) throw fail(user.status === 'declined' ? 'Your access request was declined.' : 'Your account is waiting for approval by the studio director.', 403);
   const onProject = await projectChecker(env, user);
 
   if (path === '/data' && method === 'GET') {
@@ -168,4 +209,5 @@ async function api(request, env, url) {
   }
   throw fail('No such endpoint.', 404);
 }
+async function logActivity(env, u, text) { const id = 'act-' + randomToken().slice(0, 10); const doc = { id, by: u.personId || u.email, text, at: now(), projectId: null }; await env.DB.prepare(UPSERT).bind(...rowFor('activity', doc)).run(); }
 function requireRole(u, roles) { if (!roles.includes(u.role)) throw fail('Your role cannot do this.', 403); }

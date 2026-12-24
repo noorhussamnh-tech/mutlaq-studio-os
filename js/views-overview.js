@@ -8,6 +8,7 @@
     page.append(MSO.pageHead(role === 'accountant' ? 'Financial pulse' : 'Studio command center', role === 'pm' ? 'What is moving, what is stuck and who is stretched, as of ' + fmt.dateLong(MSO.today()) + '.' : 'Plan, predict, enable. The state of the studio as of ' + fmt.dateLong(MSO.today()) + '.',
       [h('button', { class: 'btn sm', html: icon('refresh', 'sm') + ' Refresh', onclick: () => MSO.rerender() })]));
 
+    const pendingCard = MSO.pendingRequestsCard && MSO.pendingRequestsCard(); if (pendingCard) page.append(pendingCard);
     // KPI tiles
     const tiles = h('div', { class: 'tiles' });
     if (money) {
