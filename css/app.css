@@ -210,12 +210,12 @@ td.r,th.r{text-align:end} td.nowrap{white-space:nowrap} tfoot td{font-weight:700
 
 /* ---- Auth ---- */
 .auth{min-height:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch}
-.auth .art{background:var(--midnight);color:#fff;padding:48px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
-.auth .art::before{content:"";position:absolute;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,rgba(230,0,157,.55),transparent 65%);top:-160px;inset-inline-end:-120px}
-.auth .art::after{content:"";position:absolute;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(52,92,255,.6),transparent 65%);bottom:-140px;inset-inline-start:-100px}
+.auth .art{background:linear-gradient(160deg,#001C20 0%,#07303A 55%,#0B4F5A 100%);color:#fff;padding:48px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+.auth .art::before{content:"";position:absolute;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,rgba(43,179,191,.45),transparent 65%);top:-160px;inset-inline-end:-120px}
+.auth .art::after{content:"";position:absolute;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(127,224,230,.35),transparent 65%);bottom:-140px;inset-inline-start:-100px}
 .auth .art > *{position:relative} .auth .art h1{font-size:40px;font-weight:800;letter-spacing:-.04em;line-height:1.05;max-width:12ch} .auth .art p{color:rgba(255,255,255,.75);max-width:44ch;margin-top:14px;font-size:15px}
 .auth .art .mantra{display:flex;gap:10px;margin-top:22px} .auth .art .mantra span{padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.25);font-weight:700;font-size:12px;letter-spacing:.04em}
-.auth .art .mantra span:nth-child(1){background:var(--magenta);border-color:var(--magenta)} .auth .art .mantra span:nth-child(2){background:var(--lime);color:var(--midnight);border-color:var(--lime)} .auth .art .mantra span:nth-child(3){background:var(--blue);border-color:var(--blue)}
+.auth .art .mantra span{border:0;color:#F1FBFB;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)} .auth .art .mantra span:nth-child(1){background:linear-gradient(135deg,#0B4F5A,#157F8B)} .auth .art .mantra span:nth-child(2){background:linear-gradient(135deg,#157F8B,#2BB3BF)} .auth .art .mantra span:nth-child(3){background:linear-gradient(135deg,#2BB3BF,#7FE0E6);color:#001C20}
 .auth .panel{display:grid;place-items:center;padding:40px 24px;background:var(--bg)} .auth .panel .box{width:min(400px,100%);display:grid;gap:18px}
 .auth .roles{display:grid;gap:8px} .auth .roles button{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--rule-firm);border-radius:12px;background:var(--surface);text-align:start} .auth .roles button:hover{border-color:var(--accent);background:var(--accent-soft)}
 .auth .roles .rt{font-weight:700;font-size:13px} .auth .roles .rs{font-size:11.5px;color:var(--ink-soft)}

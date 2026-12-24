@@ -230,7 +230,7 @@
   }
   function authArt() {
     return h('div', { class: 'art' }, h('div', {}, h('div', { class: 'row', style: { gap: '12px' } }, h('img', { src: 'assets/mutlaq-logo-white.png', alt: 'Mutlaq', style: { height: '44px', width: 'auto' } }), h('div', {}, h('div', { style: { fontWeight: '800', fontSize: '17px', letterSpacing: '-.03em' }, text: 'Mutlaq Studio OS' }), h('div', { class: 'poweredby', text: 'Creative Operations & BI' })))),
-      h('div', {}, h('h1', { text: 'Plan. Predict. Enable.' }), h('p', { text: 'One source of truth for creative production, client servicing, resourcing, invoicing and cash flow. Built for a studio, not a corporation.' }), h('div', { class: 'mantra' }, h('span', { text: 'PLAN' }), h('span', { text: 'PREDICT' }), h('span', { text: 'ENABLE' }))),
+      h('div', {}, h('h1', { text: 'Plan. Predict. Enable.' }), h('p', { text: 'One source of truth for creative production, client servicing, resourcing, invoicing and cash flow. Built for a studio, not a corporation.' }), h('div', { class: 'mantra' }, h('span', { text: 'DESIGN' }), h('span', { text: 'IMPRESS' }), h('span', { text: 'MEASURE IMPACT' }))),
       h('div', { class: 'tiny', style: { color: 'rgba(255,255,255,.5)' }, text: 'Creative Operations & Business Intelligence Platform' }));
   }
   function renderAuth(err) {
