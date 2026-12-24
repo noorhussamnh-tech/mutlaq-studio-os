@@ -401,3 +401,8 @@ html[lang="ar"] .tabs button,html[lang="ar"] .toolbar select.input,html[lang="ar
 .heatgrid .hcell.day i{font-style:normal;font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;opacity:.75;font-weight:600}.heatgrid .hcell.day b{font-weight:800;font-size:14px}.heatgrid .hcell.day em{font-style:normal;font-size:9.5px;opacity:.8;min-height:11px}
 .cal .d.clickable{cursor:pointer;transition:background .12s}.cal .d.clickable:hover{background:var(--accent-soft)}.cal .d.clickable:hover .dn{color:var(--accent)}
 .cal{grid-template-columns:repeat(7,minmax(0,1fr));min-width:0}.cal .d{min-width:0}.cal .ev.leave{background:color-mix(in oklab,var(--good) 18%,transparent);color:var(--good)}.cal .ev.client{background:color-mix(in oklab,var(--pink) 18%,transparent);color:var(--pink)}.cal .ev.pending{background:var(--sunk);color:var(--ink-soft)}
+/* Action plan and Management attention speak with one voice: heading face for titles, same body size, same label treatment */
+.alert .t{font-family:var(--font-head);font-weight:700;font-size:15px;letter-spacing:-.01em;line-height:1.3}
+.alert .why,.alert .act{font-size:13px;line-height:1.45}.alert .act b{font-family:var(--font);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;font-weight:800;white-space:nowrap}
+.plan-item .small.muted{font-size:13px;line-height:1.45}
+html[lang="ar"] .alert .t{font-family:var(--font-head-ar)}
