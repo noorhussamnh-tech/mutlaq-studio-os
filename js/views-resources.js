@@ -29,6 +29,8 @@
     grid.append(left);
 
     const right = h('div', { class: 'stack' });
+    { const open = E.openLoadByDiscipline(); const logged = E.hoursByDiscipline(MSO.addDays(MSO.today(), -28)); const maxV = Math.max(1, ...open.map(x => x.hours), ...logged.map(x => x.hours));
+      if (open.length || logged.some(x => x.hours)) right.append(U.card('Load by discipline', h('div', { class: 'stack gap-sm' }, h('div', { class: 'tiny semi muted', text: 'Open task hours remaining' }), h('div', { html: C.hbars(open.map(x => ({ label: x.discipline, value: x.hours })), { fmtV: v => fmt.num(v) + ' h', max: maxV }) }), h('div', { class: 'tiny semi muted mt-sm', text: 'Hours logged, last 4 weeks' }), h('div', { html: C.hbars(logged.filter(x => x.hours).map(x => ({ label: x.discipline, value: x.hours, color: 'var(--s3)' })), { fmtV: v => fmt.num(v) + ' h', max: maxV }) })), h('p', { class: 'note', text: 'A discipline with far more open hours than recent logged hours is the next bottleneck; book a freelancer there first.' }))); }
     // Bottlenecks
     const bn = U.card('Bottleneck detection');
     const items = [];

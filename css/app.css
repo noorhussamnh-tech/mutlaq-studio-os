@@ -383,3 +383,5 @@ html[dir="rtl"] select.input{padding-inline:12px 34px;background-position:left 1
 :root[data-theme="dark"] select.input{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A7C3C5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>")}
 select.input option{font-family:var(--font);font-weight:500;color:initial}
 .filterbar select.input{max-width:220px}
+
+.drawer{width:min(760px,100%)}

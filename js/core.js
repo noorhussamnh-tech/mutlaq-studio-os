@@ -97,7 +97,7 @@
   MSO.icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
   /* ---------- Store with pluggable adapters ---------- */
-  const COLLECTIONS = ['people', 'brands', 'projects', 'timeEntries', 'submissions', 'invoices', 'expenses', 'transactions', 'activity', 'extensionRequests', 'leaveRequests'];
+  const COLLECTIONS = ['people', 'brands', 'projects', 'timeEntries', 'submissions', 'invoices', 'expenses', 'transactions', 'activity', 'extensionRequests', 'leaveRequests', 'tasks'];
   const store = MSO.store = {
     state: { settings: null, session: null, mode: 'demo', ready: false },
     listeners: new Set(), adapter: null,
@@ -227,6 +227,7 @@
   E.directCost = (projectId) => store.list('expenses').filter(e => e.projectId === projectId && e.status !== 'rejected').reduce((a, e) => a + E.fx(e.amount, e.currency, e.date), 0);
   E.projectRevenueBase = p => { const b = E.brand(p.brandId); return E.fx(p.contractedRevenue || 0, b?.currency || E.base(), p.startDate); };
   E.computeProject = function (p) {
+    const tp = E.taskProgress(p.id); if (tp != null) p = Object.assign({}, p, { progress: tp });
     const actual = E.hoursFor(p.id);
     const cost = E.laborCost(p.id) + E.directCost(p.id);
     const revenue = E.projectRevenueBase(p);
@@ -353,6 +354,19 @@
       return fn();
     } finally { Object.assign(st, keep); }
   };
+  // Taxonomy (editable in Settings → Pipeline). Project type = what we sell; discipline = the craft; task type = new work or an amend.
+  E.DEFAULT_TAXONOMY = { projectTypes: ['Branding', 'Campaign', 'Social Media Content', 'Other'], disciplines: ['Design', 'Shooting', 'AI', 'Motion', 'Illustration', 'Copywriting', 'Creative Research', 'Meeting'], taskTypes: ['New', 'Amend'], nonBillable: ['Meeting'] };
+  E.taxonomy = () => Object.assign({}, E.DEFAULT_TAXONOMY, S().settings?.taxonomy || {});
+  E.TASK_STATUS = ['todo', 'doing', 'review', 'done'];
+  E.tasksFor = (projectId) => store.list('tasks').filter(x => x.projectId === projectId);
+  E.taskHours = (taskId) => store.list('timeEntries').filter(x => x.taskId === taskId).reduce((a, x) => a + x.hours, 0);
+  E.taskProgress = (projectId) => { const ts = E.tasksFor(projectId); if (!ts.length) return null; const w = ts.reduce((a, x) => a + (x.estimatedHours || 1), 0); const done = ts.reduce((a, x) => a + (x.status === 'done' ? (x.estimatedHours || 1) : x.status === 'review' ? (x.estimatedHours || 1) * 0.8 : x.status === 'doing' ? (x.estimatedHours || 1) * 0.4 : 0), 0); return Math.round(done / w * 100); };
+  E.disciplineOf = (entry) => { if (entry.discipline) return entry.discipline; const tk = entry.taskId && store.get('tasks', entry.taskId); return tk ? tk.discipline : 'Design'; };
+  E.hoursByDiscipline = (fromDate) => { const out = {}; for (const x of store.list('timeEntries')) { if (fromDate && x.date < fromDate) continue; const d = E.disciplineOf(x); out[d] = (out[d] || 0) + x.hours; } return E.taxonomy().disciplines.concat(Object.keys(out).filter(k => !E.taxonomy().disciplines.includes(k))).map(d => ({ discipline: d, hours: out[d] || 0 })).filter(r => r.hours > 0 || E.taxonomy().disciplines.includes(r.discipline)).sort((a, b) => b.hours - a.hours); };
+  E.openLoadByDiscipline = () => { const out = {}; for (const tk of store.list('tasks')) { if (tk.status === 'done') continue; const p = E.project(tk.projectId); if (!p || !E.isOpen(p)) continue; const rem = Math.max(0, (tk.estimatedHours || 0) - E.taskHours(tk.id)); out[tk.discipline] = (out[tk.discipline] || 0) + rem; } return Object.entries(out).map(([discipline, hours]) => ({ discipline, hours })).sort((a, b) => b.hours - a.hours); };
+  // Amend ratio: share of hours (or tasks when no hours) that went into amends. A rising ratio means weak briefs, scope creep or a difficult client.
+  E.amendRatio = (filter = {}) => { const ts = store.list('tasks').filter(tk => (!filter.projectId || tk.projectId === filter.projectId) && (!filter.brandId || E.project(tk.projectId)?.brandId === filter.brandId)); if (!ts.length) return null; const hrs = tk => E.taskHours(tk.id) || tk.estimatedHours || 1; const total = ts.reduce((a, tk) => a + hrs(tk), 0); const amend = ts.filter(tk => tk.type === 'Amend').reduce((a, tk) => a + hrs(tk), 0); const client = ts.filter(tk => tk.type === 'Amend' && tk.amendSource === 'client').reduce((a, tk) => a + hrs(tk), 0); return { ratio: total ? amend / total * 100 : 0, clientShare: amend ? client / amend * 100 : 0, amendTasks: ts.filter(tk => tk.type === 'Amend').length, tasks: ts.length }; };
+  E.amendByBrand = () => store.list('brands').map(b => Object.assign({ brandId: b.id }, E.amendRatio({ brandId: b.id }) || { ratio: 0, clientShare: 0, amendTasks: 0, tasks: 0 })).filter(r => r.tasks).sort((a, b) => b.ratio - a.ratio);
   // Leave requests: pending queue, overlap check, apply on approval (writes the person's leave so capacity follows).
   E.LEAVE_TYPES = ['Annual leave', 'Sick leave', 'Unpaid leave', 'Training', 'Public holiday', 'Other'];
   E.leaveDays = (from, to) => { const ww = S().settings?.workweek?.days || [0, 1, 2, 3, 4]; let n = 0; for (let d = from; d <= to; d = MSO.addDays(d, 1)) if (ww.includes(new Date(d + 'T12:00:00').getDay())) n++; return n; };
@@ -436,6 +450,7 @@
   };
   E.alerts = function () {
     const out = []; const push = (sev, type, title, why, action, link) => out.push({ sev, type, title, why, action, link });
+    for (const r of E.amendByBrand()) { if (r.tasks >= 6 && r.ratio >= 35) push('medium', 'amend', `${E.brand(r.brandId)?.name}: ${fmt.pct(r.ratio)} of work is amends`, `${r.amendTasks} of ${r.tasks} tasks are amends, ${fmt.pct(r.clientShare)} requested by the client.`, 'Tighten the brief and sign-off steps; price revision rounds beyond the second.', '#brands/' + r.brandId); }
     const projects = E.projectsComputed();
     for (const p of projects) { if (!E.isOpen(p)) continue; const r = p.c.risk; const b = E.brand(p.brandId);
       if (['high', 'critical'].includes(r.level)) push(r.level === 'critical' ? 'critical' : 'high', 'deadline', `${p.name} · ${b?.name} likely to miss its deadline`, r.reasons.join('. ') + '.', p.c.needPerDay > p.c.dailyCapacity ? 'Add a designer or move the client deadline; ' + fmt.num(p.c.remainingHours) + ' h remain.' : 'Review scope with ' + (E.person(p.pmId)?.name || 'the PM') + ' today.', '#pipeline/' + p.id);
@@ -457,7 +472,7 @@
     const order = { critical: 0, high: 1, medium: 2, low: 3 };
     return out.sort((a, b) => order[a.sev] - order[b.sev]);
   };
-  E.brandScope = (brand, month) => { const m = month || MSO.today().slice(0, 7); const committed = (brand.monthlyCommitments || []).reduce((a, c) => a + c.qty, 0); const delivered = store.list('projects').filter(p => p.brandId === brand.id && p.recurring && (p.clientDeadline || '').slice(0, 7) === m).flatMap(p => p.deliverables || []).filter(d => d.done).length; return { committed, delivered }; };
+  E.brandScope = (brand, month) => { const m = month || MSO.today().slice(0, 7); const committed = (brand.monthlyCommitments || []).reduce((a, c) => a + c.qty, 0); const ps = store.list('projects').filter(p => p.brandId === brand.id && p.recurring && (p.clientDeadline || '').slice(0, 7) === m); const delivered = ps.reduce((a, p) => a + (E.tasksFor(p.id).filter(tk => tk.status === 'done' && tk.type === 'New').length || (p.deliverables || []).filter(d => d.done).length), 0); return { committed, delivered }; };
 
   /* ---------- Charts (inline SVG, theme-token coloured) ---------- */
   const C = MSO.charts = {};

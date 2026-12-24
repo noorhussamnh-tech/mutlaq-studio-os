@@ -368,6 +368,7 @@
     const role = MSO.role(); const a = [];
     if (['ceo', 'pm'].includes(role)) a.push({ l: 'New project', run: () => MSO.newProject() }, { l: 'New brand / client', run: () => MSO.newBrand && MSO.newBrand() });
     a.push({ l: 'Request leave', run: () => MSO.requestLeave() });
+    if (role !== 'accountant') { const p0 = store.list('projects').find(p => E.isOpen(p) && (!MSO.isExternal(role) || p.designerIds.includes(MSO.session().personId))); if (p0) a.push({ l: 'New task', run: async () => { const v = await MSO.prompt('Which project?', [{ k: 'projectId', label: 'Project', type: 'select', full: true, options: store.list('projects').filter(p => E.isOpen(p) && (!MSO.isExternal(role) || p.designerIds.includes(MSO.session().personId))).map(p => ({ v: p.id, l: p.code + ' · ' + p.name })) }], { projectId: p0.id }, { ok: 'Next' }); if (v) MSO.newTask(v.projectId); } }); }
     if (role !== 'accountant') a.push({ l: 'Log time', run: () => MSO.logTime() }, { l: 'Submit design for review', run: () => MSO.newSubmission && MSO.newSubmission() });
     if (['ceo', 'accountant'].includes(role)) a.push({ l: 'New invoice', run: () => MSO.newInvoice && MSO.newInvoice() }, { l: 'Record expense', run: () => MSO.newExpense && MSO.newExpense() }, { l: 'Add bank transaction', run: () => MSO.newTransaction && MSO.newTransaction() });
     else if (role === 'pm') a.push({ l: 'Record expense', run: () => MSO.newExpense && MSO.newExpense() });
@@ -379,7 +380,7 @@
     const brands = store.list('brands'); const people = store.list('people'); const stages = store.state.settings.stages;
     const v = await MSO.prompt('New project', [
       { k: 'name', label: 'Project name', required: true, full: true }, { k: 'brandId', label: 'Brand', type: 'select', options: brands.map(b => ({ v: b.id, l: b.name })) }, { k: 'market', label: 'Market', type: 'select', options: ['KSA', 'UAE', 'EG', 'KW', 'QA', 'BH', 'OM'].map(m => ({ v: m, l: m })) },
-      { k: 'type', label: 'Project type', type: 'select', options: ['Monthly social calendar', 'Campaign', 'Brand identity', 'Reels pack', 'Website', 'Packaging', 'Pitch', 'Key visual', 'Event collateral', 'Other'].map(x => ({ v: x, l: x })) }, { k: 'priority', label: 'Priority', type: 'select', options: ['Low', 'Normal', 'High', 'Critical'].map(x => ({ v: x, l: x })) },
+      { k: 'type', label: 'Project type', type: 'select', options: E.taxonomy().projectTypes.map(x => ({ v: x, l: x })) }, { k: 'priority', label: 'Priority', type: 'select', options: ['Low', 'Normal', 'High', 'Critical'].map(x => ({ v: x, l: x })) },
       { k: 'pmId', label: 'Project manager', type: 'select', options: people.filter(p => ['pm', 'ceo'].includes(p.role)).map(p => ({ v: p.id, l: p.name })) }, { k: 'designerIds', label: 'Creative team', type: 'multiselect', options: people.filter(p => MSO.isCreative(p.role)).map(p => ({ v: p.id, l: p.name.split(' ')[0] })), full: true },
       { k: 'startDate', label: 'Start', type: 'date' }, { k: 'internalDeadline', label: t('deadline_internal'), type: 'date' }, { k: 'clientDeadline', label: t('deadline_client'), type: 'date', required: true },
       { k: 'estimatedHours', label: 'Estimated hours', type: 'number' }, { k: 'budget', label: 'Production budget (' + E.base() + ')', type: 'number' }, { k: 'contractedRevenue', label: 'Contracted revenue (brand currency)', type: 'number' },
@@ -392,8 +393,10 @@
   };
   MSO.logTime = async function (preset = {}) {
     const me = MSO.session().personId; const mine = store.list('projects').filter(p => E.isOpen(p) && (MSO.role() !== 'designer' || p.designerIds.includes(me) || p.pmId === me));
-    const v = await MSO.prompt(t('log_time'), [{ k: 'projectId', label: 'Project', type: 'select', options: mine.map(p => ({ v: p.id, l: p.code + ' · ' + p.name })), full: true }, { k: 'date', label: 'Date', type: 'date', required: true }, { k: 'hours', label: 'Hours', type: 'number', step: '0.25', min: '0.25', required: true }, { k: 'billable', label: 'Billable', type: 'checkbox' }, { k: 'note', label: 'What did you work on?', full: true }], Object.assign({ date: MSO.today(), billable: true, hours: 1 }, preset));
-    if (!v || !v.projectId) return; await store.upsert('timeEntries', Object.assign(v, { personId: preset.personId || me })); MSO.toast(fmt.hours(v.hours) + ' logged', 'good');
+    const pid0 = preset.projectId || mine[0]?.id; const taskOpts = pid => [{ v: '', l: 'Whole project (no task)' }].concat(E.tasksFor(pid).filter(tk => tk.status !== 'done' || tk.id === preset.taskId).map(tk => ({ v: tk.id, l: `${tk.title} · ${tk.discipline}${tk.type === 'Amend' ? ' · amend' : ''}` })));
+    const v = await MSO.prompt(t('log_time'), [{ k: 'projectId', label: 'Project', type: 'select', options: mine.map(p => ({ v: p.id, l: p.code + ' · ' + p.name })), full: true }, { k: 'taskId', label: 'Task', type: 'select', options: taskOpts(pid0), full: true, help: 'Pick the task so hours land on the right discipline. Change the project first if the list looks wrong.' }, { k: 'discipline', label: 'Discipline (if no task)', type: 'select', options: E.taxonomy().disciplines.map(d => ({ v: d, l: d })) }, { k: 'date', label: 'Date', type: 'date', required: true }, { k: 'hours', label: 'Hours', type: 'number', step: '0.25', min: '0.25', required: true }, { k: 'billable', label: 'Billable', type: 'checkbox' }, { k: 'note', label: 'What did you work on?', full: true }], Object.assign({ date: MSO.today(), billable: true, hours: 1, projectId: pid0, discipline: 'Design' }, preset));
+    if (!v || !v.projectId) return; if (v.taskId) { const tk = store.get('tasks', v.taskId); if (tk) { v.discipline = tk.discipline; if (tk.projectId !== v.projectId) v.projectId = tk.projectId; } } if (E.taxonomy().nonBillable.includes(v.discipline) && preset.billable == null) v.billable = false; if (!v.taskId) delete v.taskId;
+    await store.upsert('timeEntries', Object.assign(v, { personId: preset.personId || me })); MSO.toast(fmt.hours(v.hours) + ' logged' + (v.taskId ? ' on ' + store.get('tasks', v.taskId).title : ''), 'good');
   };
 
   /* ---------- timer ---------- */
@@ -405,6 +408,19 @@
   MSO.renderTimer = () => { const slot = MSO.shell?.timerSlot; if (!slot) return; clearInterval(tick); slot.innerHTML = ''; if (!timer) return; const p = E.project(timer.projectId); const el = h('button', { class: 'btn sm pink', title: 'Stop timer and log time', onclick: MSO.stopTimer }); const upd = () => { const s = Math.floor((Date.now() - timer.start) / 1000); el.innerHTML = icon('pause', 'sm') + ` <span class="num">${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}</span> <span class="truncate" style="max-width:140px">${esc(p?.code || '')}</span>`; }; upd(); tick = setInterval(upd, 1000); slot.append(el); };
 
   /* ---------- Export helper (CSV to clipboard; downloads are not allowed in hosted previews) ---------- */
+  // Tasks: the unit of work under a project. Discipline = craft, type = New or Amend (with round and who asked).
+  MSO.newTask = async function (projectId, existing) {
+    const p = E.project(projectId); if (!p) return; const tx = E.taxonomy(); const team = p.designerIds.map(id => E.person(id)).filter(Boolean);
+    const v = await MSO.prompt(existing ? 'Edit task' : 'New task · ' + p.code, [
+      { k: 'title', label: 'Task', required: true, full: true, placeholder: 'e.g. Logo lock-up, 3 routes' }, { k: 'discipline', label: 'Discipline', type: 'select', options: tx.disciplines.map(d => ({ v: d, l: d })) }, { k: 'type', label: 'Type', type: 'select', options: tx.taskTypes.map(d => ({ v: d, l: d })) },
+      { k: 'round', label: 'Amend round (if amend)', type: 'number' }, { k: 'amendSource', label: 'Amend requested by', type: 'select', options: [{ v: 'client', l: 'Client' }, { v: 'internal', l: 'Internal' }] },
+      { k: 'assigneeId', label: 'Assignee', type: 'select', options: [{ v: '', l: 'Unassigned' }].concat((team.length ? team : store.list('people').filter(x => MSO.isCreative(x.role))).map(x => ({ v: x.id, l: x.name }))) }, { k: 'estimatedHours', label: 'Estimated hours', type: 'number' }, { k: 'due', label: 'Due', type: 'date' }, { k: 'status', label: 'Status', type: 'select', options: E.TASK_STATUS.map(x => ({ v: x, l: x })) }
+    ], Object.assign({ discipline: 'Design', type: 'New', round: 1, amendSource: 'client', status: 'todo', due: p.internalDeadline, assigneeId: p.designerIds[0] || '' }, existing || {}));
+    if (!v) return; const doc = Object.assign({ id: existing?.id, projectId, createdAt: existing?.createdAt || new Date().toISOString(), createdBy: MSO.session().personId }, v, { estimatedHours: +v.estimatedHours || 0, round: v.type === 'Amend' ? (+v.round || 1) : null, amendSource: v.type === 'Amend' ? v.amendSource : null, assigneeId: v.assigneeId || null });
+    if (doc.status === 'done' && !doc.doneAt) doc.doneAt = MSO.today();
+    await store.upsert('tasks', doc); store.log(`${existing ? 'Updated' : 'Added'} task “${v.title}” (${v.discipline}${v.type === 'Amend' ? ', amend' : ''})`, projectId); MSO.toast('Task saved', 'good');
+  };
+  MSO.setTaskStatus = async (tk, status) => { await store.upsert('tasks', { id: tk.id, status, doneAt: status === 'done' ? MSO.today() : null }); if (status === 'done') store.log(`Completed “${tk.title}”`, tk.projectId); };
   // Leave: anyone requests their own; Director and PMs approve. Approval writes the person's leave so capacity follows at once.
   MSO.requestLeave = async function () {
     const me = MSO.me(); if (!me) return MSO.toast('Your login is not linked to a team record yet.', 'bad');

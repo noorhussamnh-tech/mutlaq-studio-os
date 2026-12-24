@@ -102,6 +102,21 @@
   proj({ name: 'Kuwait launch teaser', brandId: 'b-qamar', market: 'KW', type: 'Reels pack', pmId: 'p-sara', designerIds: ['p-yousef', 'p-dina'], startDate: day(-8), internalDeadline: day(6), clientDeadline: day(8), estimatedHours: 36, budget: 8700, contractedRevenue: 24000, stage: 'In Progress', progress: 30, deliverables: dl(['Teaser 15s', 'Teaser 6s x3', 'AR captions'], 0) });
   proj({ name: 'Q1 2027 content strategy', brandId: 'b-sahel', market: 'UAE', type: 'Pitch', pmId: 'p-mutlaq', designerIds: ['p-dina'], startDate: day(-2), internalDeadline: day(20), clientDeadline: day(24), estimatedHours: 24, budget: 4100, contractedRevenue: 0, stage: 'New Request', progress: 0, deliverables: dl(['Strategy deck']) });
 
+  // Project taxonomy: what we sell. The old descriptor is kept as `kind` for context.
+  const TYPE_MAP = { 'Monthly social calendar': 'Social Media Content', 'Reels pack': 'Social Media Content', 'Campaign': 'Campaign', 'Campaign KV': 'Campaign', 'Key visual': 'Campaign', 'Event collateral': 'Campaign', 'Brand identity': 'Branding', 'Packaging': 'Branding', 'Website': 'Other', 'Pitch': 'Other', 'Newsletter': 'Social Media Content' };
+  for (const p of projects) { p.kind = p.type; p.type = TYPE_MAP[p.type] || 'Other'; }
+  // Tasks: one per deliverable, discipline inferred from the name, plus amends on projects in revision or client review.
+  const tasks = []; let tk = 1;
+  const disc = (name, p) => /reel|motion|anim|video|gif/i.test(name) ? 'Motion' : /shoot|photo|film/i.test(name) ? 'Shooting' : /copy|caption|tagline|script|tone|newsletter text/i.test(name) ? 'Copywriting' : /illustr|icon|character/i.test(name) ? 'Illustration' : /research|audit|moodboard|strategy|benchmark|competitor/i.test(name) ? 'Creative Research' : /\bai\b|generated/i.test(name) ? 'AI' : /meeting|kickoff|presentation|workshop/i.test(name) ? 'Meeting' : 'Design';
+  for (const p of projects) {
+    const dels = p.deliverables || []; const n = Math.max(1, dels.length); const done = dels.filter(d => d.done).length;
+    dels.forEach((d, i) => { const owner = p.designerIds[i % Math.max(1, p.designerIds.length)] || null; tasks.push({ id: 'tk-' + (tk++), projectId: p.id, title: d.name, discipline: disc(d.name, p), type: 'New', round: null, amendSource: null, assigneeId: owner, estimatedHours: Math.max(2, Math.round((p.estimatedHours || 20) / n)), status: d.done ? 'done' : i === done ? 'doing' : 'todo', due: p.internalDeadline, createdAt: p.createdAt || day(-30), doneAt: d.done ? day(-3) : null }); });
+    if (['Revisions', 'Client Review', 'Approved', 'Delivered', 'Closed'].includes(p.stage) && dels.length) { const amends = p.stage === 'Revisions' ? 2 : 1; for (let r = 1; r <= amends; r++) tasks.push({ id: 'tk-' + (tk++), projectId: p.id, title: (r === 1 ? 'Client amends · ' : 'Internal fix · ') + dels[0].name, discipline: disc(dels[0].name, p), type: 'Amend', round: r, amendSource: r === 1 ? 'client' : 'internal', assigneeId: p.designerIds[0] || null, estimatedHours: Math.max(1, Math.round((p.estimatedHours || 20) * 0.08)), status: ['Approved', 'Delivered', 'Closed'].includes(p.stage) ? 'done' : 'doing', due: p.clientDeadline, createdAt: day(-8), doneAt: ['Approved', 'Delivered', 'Closed'].includes(p.stage) ? day(-2) : null }); }
+    if (p.id === 'pr-mcs-001' || p.id === 'pr-mcs-003') { tasks.push({ id: 'tk-' + (tk++), projectId: p.id, title: 'Client amends · round 2 captions', discipline: 'Copywriting', type: 'Amend', round: 2, amendSource: 'client', assigneeId: p.designerIds[1] || p.designerIds[0], estimatedHours: 4, status: 'doing', due: p.clientDeadline, createdAt: day(-3), doneAt: null }); tasks.push({ id: 'tk-' + (tk++), projectId: p.id, title: 'Client amends · round 3 colour pass', discipline: 'Design', type: 'Amend', round: 3, amendSource: 'client', assigneeId: p.designerIds[0], estimatedHours: 3, status: 'todo', due: p.clientDeadline, createdAt: day(-1), doneAt: null }); }
+    tasks.push({ id: 'tk-' + (tk++), projectId: p.id, title: 'Kick-off and weekly status', discipline: 'Meeting', type: 'New', round: null, amendSource: null, assigneeId: p.pmId, estimatedHours: 3, status: ['Delivered', 'Closed'].includes(p.stage) ? 'done' : 'doing', due: p.clientDeadline, createdAt: p.createdAt || day(-30), doneAt: null });
+  }
+  const tasksByProject = {}; tasks.forEach(x => (tasksByProject[x.projectId] = tasksByProject[x.projectId] || []).push(x));
+
   // Time entries: realistic logs over the last 12 weeks, weighted toward active projects.
   const timeEntries = [];
   let te = 1;
@@ -113,7 +128,8 @@
     const cap = (p.estimatedHours || 40) * Math.max(0.15, (p.progress || 0) / 100) * (OVERRUN[p.id] || 1.02);
     if (!force && (logged[p.id] || 0) + hours > cap) return false;
     logged[p.id] = (logged[p.id] || 0) + hours;
-    timeEntries.push({ id: 'te-' + (te++), projectId: p.id, personId, date, hours, billable, note });
+    const cand = (tasksByProject[p.id] || []).filter(x => x.discipline !== 'Meeting'); const own = cand.filter(x => x.assigneeId === personId); const pick = (own.length ? own : cand)[te % Math.max(1, (own.length ? own : cand).length)]; const meeting = (tasksByProject[p.id] || []).find(x => x.discipline === 'Meeting');
+    const useMeeting = !billable && meeting; timeEntries.push({ id: 'te-' + (te++), projectId: p.id, personId, date, hours, billable, note, taskId: useMeeting ? meeting.id : (pick ? pick.id : undefined), discipline: useMeeting ? 'Meeting' : (pick ? pick.discipline : 'Design') });
     return true;
   }
   for (let d = 0; d >= -84; d--) {
@@ -258,5 +274,5 @@
   const fxHistory = []; for (let d = 400; d >= 0; d--) { const dt = new Date(TODAY); dt.setDate(dt.getDate() - d); const iso = dt.toISOString().slice(0, 10); const w = Math.sin(d / 23) * 0.6 + Math.sin(d / 61) * 0.9; fxHistory.push({ date: iso, source: 'demo', rates: { USD: 1, SAR: 3.75, AED: 3.6725, EGP: +(50.2 + w + d * 0.004).toFixed(3), KWD: +(0.3075 + Math.sin(d / 40) * 0.0012).toFixed(5), EUR: +(0.92 + Math.sin(d / 33) * 0.02).toFixed(4), GBP: +(0.79 + Math.sin(d / 29) * 0.015).toFixed(4) } }); }
   const fx = { latest: fxHistory[fxHistory.length - 1], history: fxHistory };
 
-  window.DEMO_DATA = { fx, meta: { label: 'Demo data', generatedFor: iso(TODAY) }, settings, people, brands, projects, timeEntries, submissions, invoices, expenses, transactions, activity, extensionRequests, leaveRequests };
+  window.DEMO_DATA = { fx, meta: { label: 'Demo data', generatedFor: iso(TODAY) }, settings, people, brands, projects, timeEntries, submissions, invoices, expenses, transactions, activity, extensionRequests, leaveRequests, tasks };
 })();
